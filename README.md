@@ -286,7 +286,7 @@ passa em `--repo`. Banco e credenciais ficam no `[ambiente]` (veja "Configurar o
 [repos.meu-repo]
 caminho = "~/Projetos/meu-repo"   # obrigatório: o clone; `~` é expandido
 [repos.meu-repo.versao]
-piso = "13.0.0"   # menor versão cujas tarefas são buscadas; só vale na seção, sem ele nada é cortado
+piso = "13.0.0"   # menor versão cujas tarefas são buscadas e que aparece na lista; só vale na seção, sem ele nada é cortado
 
 [versao]
 # esquema = "semver"     # esquema de versão (entry point instalado)

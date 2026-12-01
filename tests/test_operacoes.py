@@ -1,6 +1,7 @@
 import contextlib
 import datetime
 import io
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 from typing import cast
@@ -125,6 +126,18 @@ def test_descobrir_versoes_faz_fetch_deduplica_ordena_e_marca_liberada():
         VersionOption(numero="13.8.0", liberada=True),
     ]
     assert git.fetched == ["origin"]
+
+
+@pytest.mark.parametrize("piso", ["13.9.0", "13.8.5"])
+def test_descobrir_versoes_corta_abaixo_do_piso(piso):
+    # O piso fica na lista quando existe; quando não existe, corta do mesmo jeito.
+    versionamento = replace(versionamento_padrao(), piso=piso)
+
+    assert descobrir_versoes(cast(GitRepo, GitCatalogoFake()), versionamento) == [
+        VersionOption(numero="14.0.0", liberada=False),
+        VersionOption(numero="13.10.0", liberada=False),
+        VersionOption(numero="13.9.0", liberada=True),
+    ]
 
 
 def test_versoes_do_repo_abre_git_no_checkout(monkeypatch, tmp_path, xdg_isolado):
@@ -406,6 +419,15 @@ def test_versoes_gravadas_seguem_a_ordem_do_esquema():
     assert versoes_gravadas(estado, REPO_ESTADO, versionamento_padrao()) == [
         VersionOption(ABERTA, False),
         VersionOption(LIBERADA, True),
+    ]
+
+
+def test_versoes_gravadas_cortam_abaixo_do_piso():
+    estado = _estado_com_versoes()
+    versionamento = replace(versionamento_padrao(), piso=ABERTA)
+
+    assert versoes_gravadas(estado, REPO_ESTADO, versionamento) == [
+        VersionOption(ABERTA, False)
     ]
 
 
