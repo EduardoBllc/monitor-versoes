@@ -226,8 +226,24 @@ def descobrir_versoes(
     liberadas = catalogo.liberadas()
     return [
         VersionOption(numero, numero in liberadas)
-        for numero in reversed(catalogo.existentes())
+        for numero in reversed(_desde_o_piso(versionamento, catalogo.existentes()))
     ]
+
+
+def _desde_o_piso(versionamento: Versionamento, numeros: list[str]) -> list[str]:
+    """Os `numeros` do piso para cima, inclusive, em ordem crescente.
+
+    Abaixo do piso nenhuma tarefa é buscada: a versão não tem o que verificar nem
+    atualizar e só poluiria a lista. Compara pela ordem do esquema, como
+    `ate_o_alvo`, sem supor o formato do número. Sem piso, nada é cortado.
+    """
+    ordenar = versionamento.esquema.ordenar
+    piso = versionamento.piso
+    if piso is None:
+        return ordenar(numeros)
+    ordem = ordenar(list({*numeros, piso}))
+    pedidos = set(numeros)
+    return [n for n in ordem[ordem.index(piso) :] if n in pedidos]
 
 
 def repos_do_ambiente(*, progresso: RelatorProgresso = silencioso) -> list[RepoOption]:
@@ -274,13 +290,12 @@ def versoes_gravadas(
         infos = {v.numero: v for v in estado.versoes(repo)}
     except NaoEncontrado:
         return []
-    esquema = versionamento.esquema
     # Número que o esquema atual não lê (esquema trocado depois de gravar) sai da
     # lista, como no catálogo, em vez de derrubá-la.
-    reconhecidas = [n for n in infos if _reconhecida(esquema, n)]
+    reconhecidas = [n for n in infos if _reconhecida(versionamento.esquema, n)]
     return [
         VersionOption(numero, infos[numero].liberada_em is not None)
-        for numero in reversed(esquema.ordenar(reconhecidas))
+        for numero in reversed(_desde_o_piso(versionamento, reconhecidas))
     ]
 
 
