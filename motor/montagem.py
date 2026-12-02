@@ -126,8 +126,9 @@ def abrir_estado() -> Iterator[EstadoRepo]:
 def instanciar_fonte_tarefas(config: ConfigProjeto) -> TaskSource:
     """Carrega o plugin de `[tarefas] fonte` e o instancia.
 
-    O construtor recebe so argumentos nomeados: o `[tarefas]` mesclado e os
-    arquivos de config lidos, para que o erro de config cite o arquivo. Erro que
+    O construtor recebe so argumentos nomeados: o `[tarefas]` mesclado, os
+    arquivos de config lidos, para que o erro de config cite o arquivo, e o nome
+    do repo (`None` no diagnostico, que nao tem repo). Erro que
     nao e `MotorError` vira `ErroDeEntrada`: e config apontando para um plugin
     quebrado, nao bug do motor.
     """
@@ -140,7 +141,9 @@ def instanciar_fonte_tarefas(config: ConfigProjeto) -> TaskSource:
         )
     classe = carregar_plugin(GRUPO_TAREFAS, escolhido.valor)
     try:
-        fonte: TaskSource = classe(tarefas=config.tarefas, arquivos=config.arquivos)
+        fonte: TaskSource = classe(
+            tarefas=config.tarefas, arquivos=config.arquivos, repo=config.repo
+        )
     except MotorError:
         raise
     except Exception as e:

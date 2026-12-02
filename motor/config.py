@@ -212,6 +212,9 @@ class ConfigProjeto:
     `padrao_referencia` e o `[referencia] padrao` mesclado; `None` quando nenhuma
     camada o define (vale o proposto pelo adapter).
 
+    `repo` e o nome da seção `[repos.<nome>]` de onde a config veio; `None` na
+    config global, que nao tem repo.
+
     `piso` chega cru: quem o valida e o esquema de versao em uso, quando e
     resolvido (motor.montagem.resolver_versionamento), nao a leitura — senao um
     piso que o esquema nao reconhece derrubaria `atualizar --abort`.
@@ -233,6 +236,7 @@ class ConfigProjeto:
     fonte_prs: Escolhido | None = None
     provedor_sugestao: Escolhido | None = None
     caminho: str | None = None
+    repo: str | None = None
 
 
 def validar_nome_repo(valor: str) -> str:
@@ -385,7 +389,9 @@ def _padrao_referencia(dados: Mapping[str, object], caminho: str) -> str | None:
 Camada = tuple[Mapping[str, object], str]
 
 
-def _mesclar(camadas: list[Camada], caminho: str | None = None) -> ConfigProjeto:
+def _mesclar(
+    camadas: list[Camada], caminho: str | None = None, repo: str | None = None
+) -> ConfigProjeto:
     """Mescla chave a chave, a última camada vencendo."""
     piso: Escolhido | None = None
     padrao: str | None = None
@@ -422,6 +428,7 @@ def _mesclar(camadas: list[Camada], caminho: str | None = None) -> ConfigProjeto
         fonte_prs=escolhas.get("fonte_prs"),
         provedor_sugestao=escolhas.get("provedor_sugestao"),
         caminho=caminho,
+        repo=repo,
     )
 
 
@@ -588,4 +595,5 @@ def config_repo_do_documento(
             (sem_caminho, rotulo),
         ],
         caminho=caminho,
+        repo=nome,
     )

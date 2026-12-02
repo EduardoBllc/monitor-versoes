@@ -276,14 +276,15 @@ def test_plugin_declarado_na_secao_do_repo_carrega(tmp_path, monkeypatch):
 
     assert isinstance(fonte, FonteFixa)
     assert fonte.fetch("1.0.0") == ["101"]
+    assert FonteFixa.recebidos[-1]["repo"] == "x"
 
 
-def test_plugin_recebe_tarefas_e_arquivos_nomeados():
+def test_plugin_recebe_tarefas_arquivos_e_repo_nomeados():
     fonte = montar_task_source(_config_com_fonte(FONTE_FIXA, sistema=7))
     fonte.fetch("1.0.0")
 
     recebido = FonteFixa.recebidos[-1]
-    assert set(recebido) == {"tarefas", "arquivos"}
+    assert set(recebido) == {"tarefas", "arquivos", "repo"}
     assert recebido["arquivos"] == ("/a.toml", "/b.toml")
     tarefas = recebido["tarefas"]
     assert isinstance(tarefas, dict)

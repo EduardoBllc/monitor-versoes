@@ -52,7 +52,11 @@ class FonteComCredencial:
     referencia: ClassVar[Referencia] = REFERENCIA_CH
 
     def __init__(
-        self, *, tarefas: Mapping[str, object], arquivos: tuple[str, ...]
+        self,
+        *,
+        tarefas: Mapping[str, object],
+        arquivos: tuple[str, ...],
+        repo: str | None,
     ) -> None:
         self.tarefas = tarefas
 
@@ -72,7 +76,11 @@ class FonteSemToken:
     referencia: ClassVar[Referencia] = REFERENCIA_CH
 
     def __init__(
-        self, *, tarefas: Mapping[str, object], arquivos: tuple[str, ...]
+        self,
+        *,
+        tarefas: Mapping[str, object],
+        arquivos: tuple[str, ...],
+        repo: str | None,
     ) -> None:
         self.tarefas = tarefas
 

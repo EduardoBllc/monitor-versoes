@@ -11,7 +11,9 @@ CHAVE_MAPA = "mapa"
 
 
 class TarefasDoArquivo:
-    def __init__(self, tarefas: Mapping[str, object], arquivos: object) -> None:
+    def __init__(
+        self, tarefas: Mapping[str, object], arquivos: object, repo: object
+    ) -> None:
         self.mapa = Path(str(tarefas[CHAVE_MAPA]))
 
     def fetch(self, versao: str, /) -> list[str]:
