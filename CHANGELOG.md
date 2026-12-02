@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* plugin de tarefas recebe o nome do repo ([#253](https://github.com/EduardoBllc/monitor-versoes/issues/253))
+
+### Novidades
+
+* plugin de tarefas recebe o nome do repo ([#253](https://github.com/EduardoBllc/monitor-versoes/issues/253)) ([e7398c3](https://github.com/EduardoBllc/monitor-versoes/commit/e7398c3f2f5d08f2758024e5398a826677bc5590))
+
 ## [0.6.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.5.0...v0.6.0) (2026-12-01)
 
 
