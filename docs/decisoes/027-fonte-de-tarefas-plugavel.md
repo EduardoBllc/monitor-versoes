@@ -27,10 +27,12 @@ a [009](009-inferencia-de-base.md) seguem valendo para ele.
 ## Contrato do construtor
 
 O plugin é instanciado só com argumentos nomeados: `tarefas` (o `[tarefas]` mesclado, com
-`fonte`) e `arquivos` (os arquivos de config lidos, para o erro citar onde corrigir). O
-construtor não valida, não lê credencial e não faz I/O: quem cobra é a primeira busca, pelo
-mesmo motivo da [008](008-autenticacao-tickio.md). Exceção do construtor que não é
-`MotorError` vira erro de entrada citando a fonte, para não sair como bug com traceback.
+`fonte`), `arquivos` (os arquivos de config lidos, para o erro citar onde corrigir) e
+`repo` (o nome da seção `[repos.<nome>]`, para a fonte que busca as tarefas pelo repo;
+`None` no `motor diagnostico`, que não tem repo). O construtor não valida, não lê
+credencial e não faz I/O: quem cobra é a primeira busca, pelo mesmo motivo da
+[008](008-autenticacao-tickio.md). Exceção do construtor que não é `MotorError` vira erro
+de entrada citando a fonte, para não sair como bug com traceback.
 
 Dois atributos são opcionais e lidos só se existirem: `referencia`, o padrão proposto, e
 `verificar_credenciais()`, usado pelo `motor diagnostico`. A suíte de conformidade não

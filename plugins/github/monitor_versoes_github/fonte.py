@@ -87,6 +87,7 @@ class FonteGithub:
         *,
         tarefas: Mapping[str, object],
         arquivos: tuple[str, ...],
+        repo: str | None = None,
         env: Mapping[str, str] | None = None,
         client: httpx.Client | None = None,
     ) -> None:
