@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.8.0...v0.9.0) (2026-12-03)
+
+
+### Novidades
+
+* provedor de sugestão claude-code pela assinatura do Claude ([#261](https://github.com/EduardoBllc/monitor-versoes/issues/261)) ([92fecd2](https://github.com/EduardoBllc/monitor-versoes/commit/92fecd2a7d78c3e59d49606803d955db6fd9f133))
+
 ## [0.8.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.7.0...v0.8.0) (2026-12-03)
 
 
