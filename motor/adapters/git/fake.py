@@ -288,7 +288,8 @@ class FakeGit:
         if origem is None:
             raise NaoEncontrado(f"commit {hash} nao encontrado")
         if self._pending_pick:
-            # Espelha o adapter: o git recusa e o pick aberto continua o mesmo.
+            # O git recusa e o pick aberto fica intacto; o adapter pode devolver
+            # VAZIO pelo índice, que o fake não modela.
             return CherryPickOutcome.CONFLITO
         if self.conflict_on.get(hash):
             self._pending_pick = hash
