@@ -218,9 +218,12 @@ def _travar_reinstalacao() -> Trava:
         raise AtualizacaoPendente() from None
     # Depois de tomar a própria trava, como em `travar`: na ordem inversa, o
     # daemon poderia agendar entre a conferência e o lock.
-    if ocupado(caminho_trava_agendada()):
+    try:
+        if ocupado(caminho_trava_agendada()):
+            raise AtualizacaoPendente()
+    except BaseException:
         trava.soltar()
-        raise AtualizacaoPendente()
+        raise
     return trava
 
 
@@ -233,10 +236,15 @@ def _reinstalar(antes: Registro, cmd: list[str], *, agendada: bool = False) -> N
 def _reinstalar_travado(antes: Registro, cmd: list[str], agendada: bool) -> None:
     if _reinstala_pelo_ajudante():
         # O ajudante toma o `reinstalacao.lock` quando este processo sai.
-        ajudante.entregar(
-            antes, cmd, saida=sys.stdout if agendada else None, agendada=agendada
-        )
-        print("A reinstalação continua num processo à parte, neste console.")
+        if not agendada:
+            ajudante.entregar(antes, cmd)
+            print("A reinstalação continua num processo à parte, neste console.")
+            return
+        # O ajudante escreve no mesmo `saida.log`: o que está no buffer vai antes.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        ajudante.entregar(antes, cmd, saida=sys.stdout, agendada=True)
+        print("A reinstalação continua no ajudante do Windows.")
         return
     if executar_uv(cmd) != 0:
         print(
@@ -320,8 +328,14 @@ def _instalar(reg: Registro, origem: str) -> list[str]:
 
 
 def _atualizar(
-    reg: Registro, origens: dict[str, Origem], nomes: set[str], pedido: bool
-) -> None:
+    reg: Registro,
+    origens: dict[str, Origem],
+    nomes: set[str],
+    pedido: bool,
+    *,
+    agendada: bool = False,
+) -> bool:
+    """Reinstala o que tem versão nova entre `nomes`; `False` se não havia nada."""
     publicados: list[str] = []
     sem_resposta: list[str] = []
     url_motor = url_do_motor()
@@ -361,9 +375,10 @@ def _atualizar(
             if sem_resposta
             else "Está tudo em dia; nada a reinstalar."
         )
-        return
+        return False
     extras = [arg for nome in publicados for arg in (ArgUv.UPGRADE_PACKAGE, nome)]
-    _reinstalar(reg, [*comando_reinstalar(novo), *extras])
+    _reinstalar(reg, [*comando_reinstalar(novo), *extras], agendada=agendada)
+    return True
 
 
 def plugin(args: argparse.Namespace) -> None:

@@ -19,7 +19,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TextIO
 
-from motor import agendador, cli_daemon, cli_instalacao, servico
+from motor import agendador, atualizacao_agendada, cli_daemon, cli_instalacao, servico
 from motor.adapters.estado.engine import garantir_esquema
 from motor.config import (
     AMBIENTE_PADRAO,
@@ -336,6 +336,9 @@ _SEM_BANCO: dict[str, Callable[[argparse.Namespace], None]] = {
     cli_instalacao.COMANDO_PLUGIN: cli_instalacao.plugin,
     cli_instalacao.COMANDO_ATUALIZAR_MOTOR: cli_instalacao.atualizar_motor,
     cli_instalacao.COMANDO_POS_REINSTALAR: cli_instalacao.pos_reinstalar,
+    atualizacao_agendada.COMANDO_EXECUTAR: lambda args: atualizacao_agendada.executar(
+        args.id
+    ),
 }
 
 
@@ -518,6 +521,10 @@ def _build_parser() -> argparse.ArgumentParser:
     acoes_insc.add_parser(AcaoInscricao.EXECUTAR, parents=[repo_arg])
 
     cli_instalacao.adicionar_parsers(sub)
+    # Interno do daemon: sem help.
+    sub.add_parser(atualizacao_agendada.COMANDO_EXECUTAR).add_argument(
+        "--id", required=True
+    )
 
     return parser
 
@@ -825,6 +832,7 @@ _SEM_AVISO = frozenset(
         cli_instalacao.COMANDO_PLUGIN,
         cli_instalacao.COMANDO_ATUALIZAR_MOTOR,
         cli_instalacao.COMANDO_POS_REINSTALAR,
+        atualizacao_agendada.COMANDO_EXECUTAR,
     }
 )
 
