@@ -14,16 +14,18 @@ import pytest
 
 from motor.adapters.sugestao import anthropic as modulo
 from motor.adapters.sugestao.anthropic import (
-    CHAVE_MODELO,
-    ESQUEMA,
-    INSTRUCAO,
     MAX_TOKENS,
-    MODELO_PADRAO,
     Formato,
     Papel,
     Parada,
     ProvedorAnthropic,
     Var,
+)
+from motor.adapters.sugestao.comum import (
+    CHAVE_MODELO,
+    ESQUEMA,
+    INSTRUCAO,
+    MODELO_PADRAO,
 )
 from motor.config import TABELA_AMBIENTE, Chave
 from motor.domain.conflito import LadosDoBloco, PedidoAoProvedor, PropostaDeBloco

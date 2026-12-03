@@ -40,6 +40,7 @@ from motor.adapters.git.subprocess import GitSubprocess
 from motor.adapters.notificador.desktop import NotificadorDesktop
 from motor.adapters.notificador.fake import FakeNotificador
 from motor.adapters.sugestao.anthropic import ProvedorAnthropic
+from motor.adapters.sugestao.claude_code import ProvedorClaudeCode
 from motor.adapters.sugestao.fake import FakeProvedorSugestao
 from motor.adapters.tasksource.fake import FakeTaskSource
 from motor.adapters.tasksource.manuallist import ManualList
@@ -94,7 +95,11 @@ _ESQUEMAS: list[type[EsquemaVersao]] = [Semver, Escalonado]
 _ATRIBUICOES: list[type[PoliticaAtribuicao]] = [Exata, Composta]
 
 _NOTIFICADORES: list[type[Notificador]] = [NotificadorDesktop, FakeNotificador]
-_SUGESTAO: list[type[ProvedorSugestao]] = [ProvedorAnthropic, FakeProvedorSugestao]
+_SUGESTAO: list[type[ProvedorSugestao]] = [
+    ProvedorAnthropic,
+    ProvedorClaudeCode,
+    FakeProvedorSugestao,
+]
 
 
 def test_porta_nao_aceita_argumento_nomeado() -> None:
