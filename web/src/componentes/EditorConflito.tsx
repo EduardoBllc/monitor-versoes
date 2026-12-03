@@ -379,6 +379,7 @@ export default function EditorConflito({
                   variant="default"
                   leftSection={<span className={ClasseProposta.ICONE} />}
                   disabled={enviando || iniciar(propostas, estados, null) === null}
+                  loading={propostas.emAndamento}
                   onClick={() => void pedir(null)}
                 >
                   Sugerir blocos abertos
