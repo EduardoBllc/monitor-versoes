@@ -46,6 +46,7 @@ semver = "motor.esquemas.semver:Semver"
 
 [project.entry-points."monitor_versoes.sugestao"]
 anthropic = "motor.adapters.sugestao.anthropic:ProvedorAnthropic"
+claude-code = "motor.adapters.sugestao.claude_code:ProvedorClaudeCode"
 
 [project.entry-points."monitor_versoes.atribuicoes"]
 exata = "motor.atribuicoes:Exata"

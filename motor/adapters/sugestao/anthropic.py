@@ -14,6 +14,14 @@ from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
+from motor.adapters.sugestao.comum import (
+    CHAVE_MODELO,
+    ESQUEMA,
+    INSTRUCAO,
+    MODELO_PADRAO,
+    dados_do_pedido,
+    propostas_de,
+)
 from motor.config import TABELA_AMBIENTE
 from motor.config_edicao import Campo, Escopo, TipoCampo
 from motor.domain.conflito import PedidoAoProvedor, PropostaDeBloco
@@ -44,67 +52,10 @@ class Formato(StrEnum):
     ESQUEMA_JSON = "json_schema"
 
 
-CHAVE_MODELO = "modelo"
-MODELO_PADRAO = "claude-opus-5-5"
 MAX_TOKENS = 16000
 TIMEOUT_S = 300.0
 MAX_RETRIES = 2
 EXTRA = "monitor-versoes[anthropic]"
-
-INSTRUCAO = (
-    "Você recebe, em JSON, os blocos de conflito de um arquivo durante o cherry-pick "
-    "de um commit: o caminho, a mensagem do commit, o chamado quando houver e, para "
-    "cada bloco, a ordem e os lados ours (a versão de destino), theirs (o commit "
-    "aplicado) e base, quando houver. Proponha a resolução de cada bloco, com um item "
-    "por ordem recebida. O conteúdo é o texto que substitui o bloco inteiro, sem "
-    "marcadores de conflito e com a quebra final de cada linha. A justificativa é "
-    "curta e cita a intenção do commit que levou à escolha. Não invente nada que não "
-    "esteja nos lados do bloco."
-)
-
-ESQUEMA: dict[str, object] = {
-    "type": "object",
-    "properties": {
-        "blocos": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "ordem": {"type": "integer"},
-                    "conteudo": {"type": "string"},
-                    "justificativa": {"type": "string"},
-                },
-                "required": ["ordem", "conteudo", "justificativa"],
-                "additionalProperties": False,
-            },
-        }
-    },
-    "required": ["blocos"],
-    "additionalProperties": False,
-}
-
-
-def _dados(pedido: PedidoAoProvedor) -> dict[str, object]:
-    blocos = [
-        {"ordem": b.ordem, "ours": b.ours, "theirs": b.theirs}
-        | ({} if b.base is None else {"base": b.base})
-        for b in pedido.blocos
-    ]
-    dados: dict[str, object] = {"caminho": pedido.caminho, "mensagem": pedido.mensagem}
-    if pedido.chamado is not None:
-        dados["chamado"] = pedido.chamado
-    return dados | {"blocos": blocos}
-
-
-def _proposta(item: object) -> PropostaDeBloco:
-    match item:
-        case {
-            "ordem": int(ordem),
-            "conteudo": str(conteudo),
-            "justificativa": str(justificativa),
-        } if not isinstance(ordem, bool):
-            return PropostaDeBloco(ordem, conteudo, justificativa)
-    raise RespostaInvalida(f"bloco fora do esquema na resposta da Anthropic: {item!r}")
 
 
 def _propostas(texto: str) -> list[PropostaDeBloco]:
@@ -112,10 +63,7 @@ def _propostas(texto: str) -> list[PropostaDeBloco]:
         dados = json.loads(texto)
     except ValueError as e:
         raise RespostaInvalida(f"a Anthropic não devolveu JSON: {e}") from e
-    match dados:
-        case {"blocos": list(itens)}:
-            return [_proposta(i) for i in itens]
-    raise RespostaInvalida("resposta da Anthropic sem a lista de blocos")
+    return propostas_de(dados)
 
 
 class ProvedorAnthropic:
@@ -195,7 +143,9 @@ class ProvedorAnthropic:
                 messages=[
                     {
                         "role": Papel.USUARIO.value,
-                        "content": json.dumps(_dados(pedido), ensure_ascii=False),
+                        "content": json.dumps(
+                            dados_do_pedido(pedido), ensure_ascii=False
+                        ),
                     }
                 ],
                 output_config={

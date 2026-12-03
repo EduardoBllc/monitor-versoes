@@ -1,6 +1,7 @@
 # Sugestão de resolução por IA
 
-- **Status:** aceita
+- **Status:** complementada por [046](046-sugestao-pela-assinatura-do-claude.md) no ponto "O que
+  sai da máquina", para o provedor `claude-code`; vale nos demais pontos
 - **Data:** 2026-11-13
 - **Depende de:** [013](013-conflito-e-checkpoint.md), [020](020-contrato-de-erro-por-tipo.md),
   [027](027-fonte-de-tarefas-plugavel.md), [031](031-ambiente-na-config-central.md),

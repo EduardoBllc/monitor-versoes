@@ -629,6 +629,18 @@ def test_anthropic_sem_sdk_pede_o_extra(tmp_path, monkeypatch):
     assert linha.correcao == _PLUGINS_SUGESTAO
 
 
+def test_claude_code_sem_claude_falha_com_o_motivo(tmp_path, monkeypatch):
+    _central_com(tmp_path, monkeypatch, '[sugestao]\nprovedor = "claude-code"\n')
+    vazio = tmp_path / "vazio"
+    vazio.mkdir()
+    monkeypatch.setenv("PATH", str(vazio))
+
+    linha = _rodar(config_central=carregar_config_global)[0][Peca.SUGESTAO]
+
+    assert linha.estado is Estado.FALHA
+    assert ".local" in linha.detalhe
+
+
 # -- uma peça só (Testar da web) ------------------------------------------------
 
 ONDE = "/real/monitor-versoes/config.toml"
