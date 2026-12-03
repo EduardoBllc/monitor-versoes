@@ -1,7 +1,8 @@
-import { Accordion, Alert, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
+import { Accordion, Alert, Button, Group, Loader, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type JSX } from "react";
 import { consultaRepos } from "../api/cliente";
+import { TRAVA_MOTOR, useTravaMotor } from "../atualizacaoMotor";
 import {
   ListaVersoes,
   TEXTO_INDISPONIVEL,
@@ -27,7 +28,8 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
     repo,
     repos.data !== undefined && caminho !== null,
   );
-  const ocupado = estaRodando(operacoes.execucoes, repo);
+  const travaMotor = useTravaMotor();
+  const ocupado = estaRodando(operacoes.execucoes, repo) || travaMotor;
   const bloqueadas = operacoes.bloqueadas(repo);
   const abertas = versoes === undefined ? [] : emAberto(versoes);
   const liberadas = versoes?.filter((v) => v.liberada) ?? [];
@@ -39,12 +41,14 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
           <Title order={2}>{repo}</Title>
           {buscando && <Loader size="xs" />}
         </Group>
-        <Button
-          disabled={ocupado || caminho == null}
-          onClick={() => setCriando(true)}
-        >
-          Nova versão
-        </Button>
+        <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
+          <Button
+            disabled={ocupado || caminho == null}
+            onClick={() => setCriando(true)}
+          >
+            Nova versão
+          </Button>
+        </Tooltip>
       </Group>
       {caminho === null && (
         <Text c="dimmed">{TEXTO_INDISPONIVEL}</Text>

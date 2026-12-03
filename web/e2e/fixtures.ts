@@ -38,6 +38,8 @@ const ENCERRAMENTO_DAEMON_MS = 5_000;
 const ESPERA_TRAVA_MS = 30_000;
 // Mesmo valor de `PRONTO` em tests/e2e/segurar_trava.py.
 const SINAL_TRAVA_PRONTA = "pronto";
+// Mesmo valor de `FLAG_REINSTALACAO` em tests/e2e/segurar_trava.py.
+const FLAG_REINSTALACAO = "--reinstalacao";
 
 const ROTA_REPOS = "/api/repos";
 
@@ -184,15 +186,24 @@ export function git(manifesto: Manifesto, cwd: string, ...args: string[]): strin
   }).trim();
 }
 
-/** Segura o lock do clone num processo à parte; `soltar` libera. */
+/** Segura o lock do clone num processo à parte; `soltar` libera.
+ *
+ * Com `reinstalacao`, segura o `reinstalacao.lock`: para a web, uma atualização
+ * do monitor-versoes em curso, de outro processo.
+ */
 export interface TravaSegurada {
   soltar: () => Promise<void>;
 }
 
-export async function segurarTrava(manifesto: Manifesto, raiz: string): Promise<TravaSegurada> {
+export async function segurarTrava(
+  manifesto: Manifesto,
+  raiz: string,
+  { reinstalacao = false }: { reinstalacao?: boolean } = {},
+): Promise<TravaSegurada> {
+  const alvo = reinstalacao ? FLAG_REINSTALACAO : manifesto.repo;
   const processo = spawn(
     "uv",
-    uv(RAIZ_DO_PROJETO, "python", "-m", "tests.e2e.segurar_trava", manifesto.repo),
+    uv(RAIZ_DO_PROJETO, "python", "-m", "tests.e2e.segurar_trava", alvo),
     {
       cwd: raiz,
       env: { ...ambienteBase(), ...manifesto.ambiente },

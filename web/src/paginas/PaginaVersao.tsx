@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect, useState, type JSX } from "react";
 import { Metodo, api, consultaRepos } from "../api/cliente";
 import { AtualizarStatus } from "../api/enums";
 import { FaseAtualizacao } from "../atualizacao";
+import { useTravaMotor } from "../atualizacaoMotor";
 import { AcoesVersao } from "../componentes/AcoesVersao";
 import { TEXTO_INDISPONIVEL } from "../componentes/LinhaVersao";
 import type { EstadoConflitoWeb } from "../componentes/EditorConflito";
@@ -66,6 +67,7 @@ export function PaginaVersao({
   );
 
   const ocupado = estaRodando(execucoes, repo);
+  const travaMotor = useTravaMotor();
   const atualizacao = operacoes.atualizacao(repo, versao);
   const pendente =
     atualizacao.fase === FaseAtualizacao.BLOQUEADA ||
@@ -127,6 +129,7 @@ export function PaginaVersao({
           liberada={listada?.liberada === true}
           disponivel={caminho != null}
           ocupado={ocupado}
+          travaMotor={travaMotor}
           continuarBarrado={naTelaConflito && conflitoWeb.pendente}
           aoVerificar={(auditar) => operacoes.verificar(repo, versao, auditar)}
           aoAtualizar={() => operacoes.previa(repo, versao)}
@@ -183,6 +186,7 @@ export function PaginaVersao({
             : null
         }
         versao={versao}
+        travaMotor={travaMotor}
         aoConfirmar={() => operacoes.aplicar(repo, versao, false)}
         aoCancelar={() => operacoes.cancelarLote(repo, versao)}
       />

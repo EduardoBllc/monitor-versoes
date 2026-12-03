@@ -136,3 +136,19 @@ export enum TipoOrigem {
   EMBUTIDO = "embutido",
   LOCAL = "local",
 }
+
+// `FaseAtualizacao` do daemon: a atualização do próprio monitor-versoes.
+export enum FaseAtualizacaoMotor {
+  NENHUMA = "nenhuma",
+  AGENDADA = "agendada",
+  EM_CURSO = "em_curso",
+}
+
+// `EstadoAtualizacao` do motor; só os três últimos são desfechos.
+export enum EstadoAtualizacaoMotor {
+  EM_CURSO = "em_curso",
+  ENTREGUE = "entregue",
+  SUCESSO = "sucesso",
+  NADA_A_REINSTALAR = "nada_a_reinstalar",
+  FALHA = "falha",
+}

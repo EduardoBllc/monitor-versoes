@@ -75,6 +75,8 @@ enum Aviso {
   PREFIXO_TESTE_OK = "✓",
   CONFIG_SALVA = "Configuração salva",
   REPO_OCUPADO = "ocupado por outra operação",
+  TRAVA_MOTOR = "atualização do monitor-versoes agendada",
+  ATUALIZANDO_MOTOR = "Atualizando…",
 }
 
 enum Regiao {
@@ -208,6 +210,17 @@ export function avisoVazioRegistrado(page: Page): Locator {
 
 export function avisoRepoOcupado(page: Page): Locator {
   return page.getByText(Aviso.REPO_OCUPADO);
+}
+
+export function avisoAtualizandoMotor(page: Page): Locator {
+  return page.getByText(Aviso.ATUALIZANDO_MOTOR);
+}
+
+/** O tooltip da ação barrada pela atualização do monitor-versoes. */
+export async function motivoTravaMotor(page: Page, a: Acao): Promise<Locator> {
+  // force: a ação está desabilitada, e só o hover sobre ela abre o tooltip.
+  await acao(page, a).hover({ force: true });
+  return page.getByRole("tooltip").filter({ hasText: Aviso.TRAVA_MOTOR });
 }
 
 // Atualizar
