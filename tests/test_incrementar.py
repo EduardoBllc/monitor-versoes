@@ -235,16 +235,21 @@ def test_atualizar_para_em_conflito():
     )
 
 
-def test_atualizar_com_pick_aberto_devolve_o_bloqueio_dele():
+@pytest.mark.parametrize("resolvido", [False, True], ids=["em_conflito", "resolvido"])
+def test_atualizar_com_pick_aberto_devolve_o_bloqueio_dele(resolvido):
     """O pick aberto sobrevive ao processo que o abriu (o daemon reinicia e esquece
     a pendência): a prévia e o atualizar seguintes não podem quebrar no avanço da
-    branch, e o atualizar devolve o mesmo bloqueio, sem aplicar nada."""
+    branch, e o atualizar devolve o mesmo bloqueio sem aplicar nada. Resolvido sem
+    o continuar, ele não entra no lote: quem fecha o pick é o continuar."""
     g = _git()
     g.remote_refs["13.7.0"] = "m0"
     g.conflict_on["a0"] = True
     deps = _deps(g, _estado(), ["255514", "255515"], DOIS)
     atualizar(deps, "13.7.0")
     tip = g.branches["13.7.0"]
+    if resolvido:
+        for caminho in list(g.conflicted_paths()):
+            g.resolver(caminho, "resolvido\n")
 
     previa_atualizacao(deps, "13.7.0")
     resultado = atualizar(deps, "13.7.0")
@@ -255,6 +260,7 @@ def test_atualizar_com_pick_aberto_devolve_o_bloqueio_dele():
     )
     assert resultado.arquivos_conflito == g.conflicted_paths()
     assert g.branches["13.7.0"] == tip, "nada pode entrar com o pick aberto"
+    assert g.pending_cherry_pick() == ("a0", True)
 
 
 CULPADO_AUSENTE = CommitRef(hash_origem="c900", msg="feat: ch257056 cria o arquivo")

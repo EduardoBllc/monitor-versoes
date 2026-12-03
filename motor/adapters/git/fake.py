@@ -287,6 +287,9 @@ class FakeGit:
         origem = self.commits.get(hash)
         if origem is None:
             raise NaoEncontrado(f"commit {hash} nao encontrado")
+        if self._pending_pick:
+            # Espelha o adapter: o git recusa e o pick aberto continua o mesmo.
+            return CherryPickOutcome.CONFLITO
         if self.conflict_on.get(hash):
             self._pending_pick = hash
             self._arquivos_pick = dict(self._estagios_originais())
@@ -447,9 +450,9 @@ class FakeGit:
 
     def avancar_para_remota(self, branch: str, /) -> None:
         if branch in self.remote_refs:
-            if self._conflicted:
-                # Espelha o git: `merge --ff-only` recusa arquivo não mesclado.
-                raise MotorError(f"merge --ff-only em {branch} com conflito aberto")
+            if self._pending_pick:
+                # Espelha o git: `merge --ff-only` recusa com CHERRY_PICK_HEAD.
+                raise MotorError(f"merge --ff-only em {branch} com pick aberto")
             self.pulled.append(branch)
 
     def fetch(self, remote: str, /) -> None:

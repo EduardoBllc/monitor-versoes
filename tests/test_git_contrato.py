@@ -308,18 +308,25 @@ def test_cherry_pick_em_conflito_fica_pendente_ate_o_continue(semente):
     assert semente.git.pending_cherry_pick() == ("", False)
 
 
-def test_avancar_para_remota_com_conflito_aberto_e_erro(semente):
+@pytest.mark.parametrize("resolvido", [False, True], ids=["em_conflito", "resolvido"])
+def test_pick_aberto_trava_o_avanco_e_o_proximo_pick(semente, resolvido):
     raiz = _raiz(semente)
     origem = semente.commit(raiz, "origem", {ARQUIVO: "origem\n"}, CEDO)
+    outro = semente.commit(raiz, "outro", {"outro.txt": "x\n"}, CEDO)
     base = semente.commit(raiz, "base", {ARQUIVO: "base\n"}, CEDO)
     semente.branch(V4, base)
     semente.ref_remota(V4, base)
     semente.conflito(origem, ARQUIVO)
     semente.git.use_worktree(V4)
     semente.git.cherry_pick_x(origem)
+    if resolvido:
+        semente.git.resolver(ARQUIVO, "resolvido\n")
 
     with pytest.raises(MotorError):
         semente.git.avancar_para_remota(V4)
+    semente.git.cherry_pick_x(outro)
+    assert semente.git.resolve_ref(V4) == base
+    assert semente.git.pending_cherry_pick() == (origem, True)
 
 
 # -- worktrees -------------------------------------------------------------------
