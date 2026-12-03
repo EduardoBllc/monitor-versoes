@@ -502,8 +502,9 @@ provedor = "claude-code"
 ```
 
 Vale o login já feito no Claude Code ou um `CLAUDE_CODE_OAUTH_TOKEN` (de `claude setup-token`)
-no `[ambiente]`, e o uso entra no limite do plano. A `ANTHROPIC_API_KEY` não é repassada ao
-`claude`, para o uso não ir à API. O `claude` é procurado no `PATH` e em `~/.local/bin`; o
+no `[ambiente]`, e o uso entra no limite do plano. Para o uso não sair do plano, o `claude` roda
+sem `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL` e
+`CLAUDE_CODE_USE_BEDROCK`/`_VERTEX`/`_FOUNDRY`. O `claude` é procurado no `PATH` e em `~/.local/bin`; o
 `diagnostico` acusa quando não o acha.
 
 Em arquivo pendente do tipo `conteudo`, o botão **Sugerir blocos abertos** pede uma proposta

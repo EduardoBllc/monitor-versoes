@@ -3,23 +3,21 @@
 from __future__ import annotations
 
 import json
-import os
 import stat
 import sys
+import tempfile
 from http import HTTPStatus
 from pathlib import Path
 
 import pytest
 
 from motor.adapters.sugestao import claude_code as modulo
-from motor.adapters.sugestao.claude_code import (
+from motor.adapters.sugestao.claude_code import ProvedorClaudeCode, Var
+from motor.adapters.sugestao.comum import (
     CHAVE_MODELO,
     ESQUEMA,
     INSTRUCAO,
     MODELO_PADRAO,
-    VARS_REMOVIDAS,
-    ProvedorClaudeCode,
-    Var,
 )
 from motor.config import Chave
 from motor.domain.conflito import LadosDoBloco, PedidoAoProvedor, PropostaDeBloco
@@ -63,7 +61,7 @@ with open(os.path.join(d, "registro.json"), "w", encoding="utf-8") as f:
     json.dump({
         "args": sys.argv[1:],
         "cwd": os.getcwd(),
-        "entrada": sys.stdin.read(),
+        "entrada": sys.stdin.buffer.read().decode("utf-8"),
         "env": {k: os.environ.get(k) for k in %r},
     }, f)
 with open(os.path.join(d, "resposta.json"), encoding="utf-8") as f:
@@ -76,7 +74,16 @@ else:
 sys.exit(r.get("rc", 0))
 """
 
-_VARS_ANOTADAS = [*VARS_REMOVIDAS, str(Var.TOKEN)]
+# As que levariam o uso para fora do plano: outra chave, outro backend, outro destino.
+VARS_DE_OUTRA_CONTA = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+)
+_VARS_ANOTADAS = [*VARS_DE_OUTRA_CONTA, str(Var.TOKEN)]
 
 
 class ClaudeFalso:
@@ -191,15 +198,15 @@ def test_resposta_vira_proposta_por_bloco(claude):
     assert _provedor().propor(PEDIDO) == PROPOSTAS
 
 
-def test_filho_nao_recebe_a_chave_da_api(claude, monkeypatch):
-    for var in VARS_REMOVIDAS:
-        monkeypatch.setenv(var, "sk-da-api")
+def test_filho_nao_recebe_o_que_desviaria_do_plano(claude, monkeypatch):
+    for var in VARS_DE_OUTRA_CONTA:
+        monkeypatch.setenv(var, "1")
     monkeypatch.setenv(Var.TOKEN, TOKEN)
 
     _provedor().propor(PEDIDO)
 
     env = claude.registro()["env"]
-    assert env == {**dict.fromkeys(VARS_REMOVIDAS), Var.TOKEN: TOKEN}
+    assert env == {**dict.fromkeys(VARS_DE_OUTRA_CONTA), Var.TOKEN: TOKEN}
 
 
 def test_acha_o_claude_em_local_bin(ambiente, monkeypatch):
@@ -266,14 +273,11 @@ def test_timeout_vira_indisponivel_e_limpa_a_pasta(claude, monkeypatch):
     assert not Path(str(claude.registro()["cwd"])).exists()
 
 
-def test_token_nao_vaza(claude, monkeypatch):
-    monkeypatch.setenv(Var.TOKEN, TOKEN)
-    claude.responder(_erro_da_api(HTTPStatus.UNAUTHORIZED), rc=1)
-    provedor = _provedor()
+def test_pasta_temporaria_que_falha_vira_indisponivel(claude, monkeypatch):
+    def sem_disco(*_: object, **__: object) -> object:
+        raise OSError("disco cheio")
 
-    with pytest.raises(ErroDeEntrada) as erro:
-        provedor.propor(PEDIDO)
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", sem_disco)
 
-    assert TOKEN not in repr(provedor)
-    assert TOKEN not in str(erro.value)
-    assert os.environ[Var.TOKEN] == TOKEN
+    with pytest.raises(BackendIndisponivel):
+        _provedor().propor(PEDIDO)

@@ -30,16 +30,6 @@ from motor.config_edicao import Campo, Escopo, TipoCampo
 from motor.domain.conflito import PedidoAoProvedor, PropostaDeBloco
 from motor.errors import BackendIndisponivel, ErroDeEntrada, RespostaInvalida
 
-__all__ = [
-    "CHAVE_MODELO",
-    "ESQUEMA",
-    "INSTRUCAO",
-    "MODELO_PADRAO",
-    "VARS_REMOVIDAS",
-    "ProvedorClaudeCode",
-    "Var",
-]
-
 
 class Var(StrEnum):
     """Variáveis do `[ambiente]` que este plugin declara."""
@@ -49,8 +39,16 @@ class Var(StrEnum):
 
 EXECUTAVEL = "claude"
 TIMEOUT_S = 300.0
-# Com elas no ambiente, o Claude Code cobraria a API em vez do plano.
-VARS_REMOVIDAS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")
+# Com elas no ambiente, o Claude Code usaria outra chave, outro backend ou outro
+# destino em vez do plano.
+VARS_REMOVIDAS = (
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+)
 # Sem ferramentas, MCP, configuração, skills nem sessão gravada: o modelo vê só o
 # pedido. O `--bare` isolaria mais, mas recusa OAuth.
 ARGS_ISOLAMENTO = (
@@ -170,8 +168,9 @@ class ProvedorClaudeCode:
             json.dumps(ESQUEMA),
         ]
         env = {k: v for k, v in os.environ.items() if k not in VARS_REMOVIDAS}
-        with tempfile.TemporaryDirectory() as pasta:
-            try:
+        try:
+            # Limpeza que falha (no Windows, um neto ainda na pasta) não troca o erro.
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
                 rodada = subprocess.run(
                     cmd,
                     input=json.dumps(dados_do_pedido(pedido), ensure_ascii=False),
@@ -184,12 +183,12 @@ class ProvedorClaudeCode:
                     env=env,
                     check=False,
                 )
-            except subprocess.TimeoutExpired as e:
-                raise BackendIndisponivel(
-                    f"Claude Code não respondeu em {TIMEOUT_S:.0f} s"
-                ) from e
-            except OSError as e:
-                raise BackendIndisponivel(f"Claude Code não rodou: {e}") from e
+        except subprocess.TimeoutExpired as e:
+            raise BackendIndisponivel(
+                f"Claude Code não respondeu em {TIMEOUT_S:.0f} s"
+            ) from e
+        except OSError as e:
+            raise BackendIndisponivel(f"Claude Code não rodou: {e}") from e
         # Decide pelo JSON, não pelo rc: o 401 real sai com rc 1 e JSON válido.
         try:
             saida = json.loads(rodada.stdout)

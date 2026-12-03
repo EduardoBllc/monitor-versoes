@@ -29,11 +29,13 @@ temporária, o sistema operacional e o shell) e o e-mail da conta logada. Isso r
 necessário" da 038 para este provedor; o dono aceitou, porque a Anthropic já conhece a conta e a
 pasta não identifica o repo. A tabela do README tem a linha.
 
-## A chave da API não passa
+## O que desviaria do plano não passa
 
 O filho roda sem `ANTHROPIC_API_KEY` e `ANTHROPIC_AUTH_TOKEN`: com elas no ambiente, que o
 `[ambiente]` exporta para o provedor `anthropic`, o Claude Code as preferiria e cobraria a API
-em vez do plano, sem aviso.
+em vez do plano, sem aviso. Pelo mesmo motivo, também sem `ANTHROPIC_BASE_URL` e
+`CLAUDE_CODE_USE_BEDROCK`/`_VERTEX`/`_FOUNDRY`, que trocam o destino ou o backend e são comuns
+no shell de máquina de trabalho de onde o daemon pode ter subido.
 
 ## Onde está o `claude`
 
