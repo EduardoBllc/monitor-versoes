@@ -421,7 +421,7 @@ A interface web é servida por um daemon local, que ouve só em `127.0.0.1` (por
 monitor-versoes daemon iniciar     # sobe em segundo plano
 monitor-versoes daemon parar       # para o de segundo plano
 monitor-versoes daemon reiniciar   # para e sobe de novo
-monitor-versoes daemon estado      # se roda, se inicia no login e onde ver o log
+monitor-versoes daemon estado      # se roda, o endereço, se inicia no login e onde ver o log
 monitor-versoes daemon rodar       # em primeiro plano, no terminal, e abre o navegador
 ```
 
