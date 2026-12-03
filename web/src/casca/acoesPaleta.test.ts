@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { VersaoListada } from "../api/tipos";
 import { Pagina } from "../rotas";
-import { TipoAcao, acoesDaPaleta } from "./paleta";
+import { TipoAcao, acoesDaPaleta } from "./acoesPaleta";
 
 const REPO = "app";
 const VERSAO = "1.2.0";
