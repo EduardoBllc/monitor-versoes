@@ -42,7 +42,7 @@ DIRETORIOS_UV = (
 )
 
 
-class Estado(StrEnum):
+class EstadoAtualizacao(StrEnum):
     EM_CURSO = "em_curso"
     # Windows: o ajudante ainda vai chamar o `uv`.
     ENTREGUE = "entregue"
@@ -54,7 +54,7 @@ class Estado(StrEnum):
 @dataclass(frozen=True)
 class Resultado:
     id: str
-    estado: Estado
+    estado: EstadoAtualizacao
     mensagem: str
     inicio: datetime
     fim: datetime | None
@@ -90,14 +90,14 @@ def ler_resultado() -> Resultado | None:
         r = Resultado(
             **{
                 **dados,
-                "estado": Estado(dados["estado"]),
+                "estado": EstadoAtualizacao(dados["estado"]),
                 "inicio": datetime.fromisoformat(dados["inicio"]),
                 "fim": fim and datetime.fromisoformat(fim),
             }
         )
     except OSError, ValueError, KeyError, TypeError:
         return None
-    return _resolver_entregue(r) if r.estado is Estado.ENTREGUE else r
+    return _resolver_entregue(r) if r.estado is EstadoAtualizacao.ENTREGUE else r
 
 
 def _resolver_entregue(r: Resultado) -> Resultado:
@@ -112,7 +112,9 @@ def _resolver_entregue(r: Resultado) -> Resultado:
         return r
     return replace(
         r,
-        estado=Estado.SUCESSO if codigo == RESULTADO_AJUDANTE_OK else Estado.FALHA,
+        estado=EstadoAtualizacao.SUCESSO
+        if codigo == RESULTADO_AJUDANTE_OK
+        else EstadoAtualizacao.FALHA,
         mensagem=_cauda(pasta_atualizacao() / ARQUIVO_SAIDA),
         fim=datetime.fromtimestamp(feito, UTC),
     )
@@ -161,24 +163,24 @@ def executar(id: str) -> None:
     with tomar_dono(NOME_TRAVA_REINSTALACAO, caminho_trava_reinstalacao()):
         inicio = datetime.now(UTC)
 
-        def gravar(estado: Estado) -> None:
+        def gravar(estado: EstadoAtualizacao) -> None:
             sys.stdout.flush()
             sys.stderr.flush()
             fim = (
                 None
-                if estado in (Estado.EM_CURSO, Estado.ENTREGUE)
+                if estado in (EstadoAtualizacao.EM_CURSO, EstadoAtualizacao.ENTREGUE)
                 else datetime.now(UTC)
             )
             gravar_resultado(Resultado(id, estado, _cauda(log), inicio, fim))
 
-        gravar(Estado.EM_CURSO)
+        gravar(EstadoAtualizacao.EM_CURSO)
         # Todo desfecho se grava com o lock ainda tomado: lock livre com
         # `em_curso` gravado é, para o daemon, executor que morreu.
         try:
             reinstalou = _atualizar_tudo()
         except SystemExit as e:
             if e.code not in (CodigoSaida.OK, None):
-                gravar(Estado.FALHA)
+                gravar(EstadoAtualizacao.FALHA)
                 raise
             reinstalou = True
         except BaseException as e:
@@ -186,14 +188,14 @@ def executar(id: str) -> None:
                 print(f"ERROR: {formatar_com_notas(e)}", file=sys.stderr)
             else:
                 traceback.print_exc()
-            gravar(Estado.FALHA)
+            gravar(EstadoAtualizacao.FALHA)
             if isinstance(e, Exception):
                 # Já está no log e no resultado; o `main()` o repetiria.
                 sys.exit(CodigoSaida.ERRO)
             raise
         if not reinstalou:
-            gravar(Estado.NADA_A_REINSTALAR)
+            gravar(EstadoAtualizacao.NADA_A_REINSTALAR)
         elif cli_instalacao._reinstala_pelo_ajudante():
-            gravar(Estado.ENTREGUE)
+            gravar(EstadoAtualizacao.ENTREGUE)
         else:
-            gravar(Estado.SUCESSO)
+            gravar(EstadoAtualizacao.SUCESSO)

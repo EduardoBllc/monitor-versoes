@@ -13,8 +13,10 @@ import sysconfig
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from motor import servico
@@ -33,7 +35,10 @@ from motor.ajudante import (
     ArgPowershell,
     pasta_reinstalacao,
 )
+from motor.atualizacao_agendada import EstadoAtualizacao, Resultado, ler_resultado
+from motor.cli_daemon import COMANDO_DAEMON, FLAG_PORTA, FLAG_SEM_NAVEGADOR, AcaoDaemon
 from motor.cli_instalacao import COMANDO_PLUGIN, AcaoPlugin
+from motor.config import diretorio_cache
 from motor.daemon import PORTA_PADRAO
 from motor.errors import CodigoSaida
 from motor.instalacao import (
@@ -43,6 +48,7 @@ from motor.instalacao import (
     PASTA_PLUGINS,
     PREFIXO_GIT,
 )
+from motor.novidades import ARQUIVO_CACHE, Cache, Novidade, gravar_cache
 from motor.servico import NOME_TAREFA_PROCESSO, consultar_do_sistema
 
 VAR_INTEGRACAO_WINDOWS = "MONITOR_VERSOES_INTEGRACAO_WINDOWS"
@@ -62,6 +68,13 @@ PRAZO_SERVE_CAIR_S = 30
 PRAZO_REINSTALACAO_S = 600
 INTERVALO_S = 1
 RAIZ = Path(__file__).resolve().parent.parent
+# Outra porta: o daemon que agenda é filho do teste, ao lado do serviço.
+PORTA_AGENDA = PORTA_PADRAO + 1
+URL_ATUALIZACAO = f"http://127.0.0.1:{PORTA_AGENDA}/api/atualizacao"
+COMMIT_NOVO = (
+    "-c", "user.name=ci", "-c", "user.email=ci@example.invalid",
+    "commit", "--allow-empty", "--no-verify", "-m", "commit novo para a atualização",
+)  # fmt: skip
 NS_TAREFA = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 # Caminho no XML da tarefa e o valor que o `servico` grava nele.
 VALORES_DA_TAREFA = {
@@ -81,6 +94,14 @@ PS_EXPORTAR_TAREFA = (
     f"{PS_SAIDA_UTF8}; Export-ScheduledTask -TaskName '{NOME_TAREFA_PROCESSO}'"
 )
 # Filtrar em vez de `-Name`: sem processo, o `-Name` erra e o `-Command` sai com 1.
+# Pela linha de comando: o trampolim e o python do daemon a têm, o executor não;
+# fora o próprio PowerShell, cuja linha também a contém.
+PS_MATAR_DAEMON_AGENDA = (
+    "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and"
+    f" $_.CommandLine -like '*{COMANDO_DAEMON} {AcaoDaemon.RODAR} {FLAG_PORTA}"
+    f" {PORTA_AGENDA}*' }} | ForEach-Object {{ Stop-Process -Id $_.ProcessId"
+    " -Force -ErrorAction SilentlyContinue }"
+)
 PS_MATAR_SERVE = (
     f"Get-Process | Where-Object {{ $_.Name -eq '{servico.EXECUTAVEL_SERVE}' }}"
     " | Stop-Process -Force"
@@ -105,9 +126,13 @@ def _motor_instalado() -> str:
     return _exe(Path(os.environ[VAR_UV_TOOL_BIN_DIR]), servico.EXECUTAVEL)
 
 
-def _rodar_motor(*args: str) -> subprocess.CompletedProcess[str]:
+def _ambiente_motor() -> dict[str, str]:
     # O `uv run` põe o .venv do projeto no PATH; o motor instalado tem de achar o próprio bin.
     caminho = f"{os.environ[VAR_UV_TOOL_BIN_DIR]}{os.pathsep}{os.environ[VAR_PATH]}"
+    return {**os.environ, VAR_PATH: caminho}
+
+
+def _rodar_motor(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [_motor_instalado(), *args],
         check=False,
@@ -115,7 +140,7 @@ def _rodar_motor(*args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding=CODIFICACAO,
         errors="replace",
-        env={**os.environ, VAR_PATH: caminho},
+        env=_ambiente_motor(),
     )
 
 
@@ -226,6 +251,70 @@ def test_plugin_instalar_com_o_servico_ligado(servico_ligado):
     assert listar.returncode == CodigoSaida.OK, listar.stderr
     assert f"{PLUGIN}:" in listar.stdout
     assert _serve_de_pe(PRAZO_SERVE_SUBIR_S)
+
+
+def _estado_gravado() -> EstadoAtualizacao | None:
+    r = ler_resultado()
+    return r.estado if r else None
+
+
+def test_atualizacao_agendada_pela_web_com_o_servico_ligado(servico_ligado, tmp_path):
+    # O daemon que agenda roda como filho do teste, com o LOCALAPPDATA, o PATH e o
+    # UV_TOOL_DIR do job; o do serviço herdaria os do usuário. Assim o executor e o
+    # ajudante trocam o motor instalado aqui, e o resultado fica onde o teste lê.
+    sha = subprocess.run(
+        [GIT, *REV_PARSE], cwd=RAIZ, capture_output=True, text=True, check=True
+    ).stdout.strip()
+    log = tmp_path / "daemon-agenda.log"
+    try:
+        # A novidade de verdade é um commit novo no repo de onde o motor veio; a do
+        # cache só acende o botão, sem esperar a checagem em segundo plano.
+        subprocess.run([GIT, *COMMIT_NOVO], cwd=RAIZ, check=True)
+        gravar_cache(
+            Path(diretorio_cache()) / ARQUIVO_CACHE,
+            Cache(datetime.now(UTC), (Novidade(PACOTE_MOTOR, sha[:7], "novo", ""),)),
+        )
+        with log.open("w", encoding=CODIFICACAO) as saida:
+            subprocess.Popen(
+                [
+                    _motor_instalado(),
+                    COMANDO_DAEMON,
+                    AcaoDaemon.RODAR,
+                    FLAG_PORTA,
+                    str(PORTA_AGENDA),
+                    FLAG_SEM_NAVEGADOR,
+                ],
+                stdout=saida,
+                stderr=subprocess.STDOUT,
+                env=_ambiente_motor(),
+            )
+        assert _esperar(
+            lambda: servico.serve_responde(PORTA_AGENDA, esperar=False),
+            PRAZO_SERVE_SUBIR_S,
+        ), _ler(log)
+
+        agendada = httpx.post(URL_ATUALIZACAO, timeout=PRAZO_SERVE_CAIR_S)
+
+        assert agendada.status_code == httpx.codes.ACCEPTED, agendada.text
+        # O daemon que agendou segura o ambiente; o ajudante só troca o motor sem ele.
+        assert _esperar(
+            lambda: _estado_gravado() not in (None, EstadoAtualizacao.EM_CURSO),
+            PRAZO_REINSTALACAO_S,
+        ), _ler(log)
+        _powershell(PS_MATAR_DAEMON_AGENDA)
+        assert _esperar(
+            lambda: _estado_gravado() is not EstadoAtualizacao.ENTREGUE,
+            PRAZO_REINSTALACAO_S,
+        )
+        r = ler_resultado()
+        assert isinstance(r, Resultado)
+        assert r.estado is EstadoAtualizacao.SUCESSO, r.mensagem
+        versao = _rodar_motor(ARG_VERSION)
+        assert versao.returncode == CodigoSaida.OK, versao.stderr
+        assert _serve_de_pe(PRAZO_SERVE_SUBIR_S)
+    finally:
+        _powershell(PS_MATAR_DAEMON_AGENDA)
+        subprocess.run([GIT, "reset", "--soft", sha], cwd=RAIZ, check=True)
 
 
 def test_desligar_apaga_a_tarefa(servico_ligado):

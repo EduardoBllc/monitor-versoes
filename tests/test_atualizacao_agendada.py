@@ -15,7 +15,7 @@ from motor.__main__ import main
 from motor.atualizacao_agendada import (
     ARQUIVO_SAIDA,
     COMANDO_EXECUTAR,
-    Estado,
+    EstadoAtualizacao,
     Resultado,
     gravar_resultado,
     ler_resultado,
@@ -100,14 +100,14 @@ def _resultado() -> Resultado:
 
 @pytest.mark.parametrize(
     ("no_windows", "estado"),
-    [(False, Estado.SUCESSO), (True, Estado.ENTREGUE)],
+    [(False, EstadoAtualizacao.SUCESSO), (True, EstadoAtualizacao.ENTREGUE)],
     ids=["linux-macos", "windows"],
 )
 def test_executar_com_novidade_grava_o_desfecho_com_o_lock_tomado(
     inst: Instalacao,
     monkeypatch: pytest.MonkeyPatch,
     no_windows: bool,
-    estado: Estado,
+    estado: EstadoAtualizacao,
 ) -> None:
     _com_novidade(inst)
     monkeypatch.setattr(cli_instalacao, "_reinstala_pelo_ajudante", lambda: no_windows)
@@ -115,7 +115,7 @@ def test_executar_com_novidade_grava_o_desfecho_com_o_lock_tomado(
     monkeypatch.setattr(
         ajudante, "entregar", lambda antes, cmd, **kw: entregues.append(kw)
     )
-    gravados: list[tuple[Estado, bool]] = []
+    gravados: list[tuple[EstadoAtualizacao, bool]] = []
     gravar = atualizacao_agendada.gravar_resultado
 
     def gravar_conferindo(r: Resultado) -> None:
@@ -126,7 +126,7 @@ def test_executar_com_novidade_grava_o_desfecho_com_o_lock_tomado(
 
     main([COMANDO_EXECUTAR, "--id", ID])
 
-    assert gravados == [(Estado.EM_CURSO, True), (estado, True)]
+    assert gravados == [(EstadoAtualizacao.EM_CURSO, True), (estado, True)]
     r = _resultado()
     assert (r.id, r.estado) == (ID, estado)
     assert (r.fim is None) is no_windows
@@ -144,7 +144,7 @@ def test_executar_sem_novidade_grava_nada_a_reinstalar(inst: Instalacao) -> None
     main([COMANDO_EXECUTAR, "--id", ID])
 
     r = _resultado()
-    assert r.estado is Estado.NADA_A_REINSTALAR
+    assert r.estado is EstadoAtualizacao.NADA_A_REINSTALAR
     assert "nada a reinstalar" in r.mensagem
     assert inst.comandos == []
 
@@ -163,7 +163,7 @@ def test_executar_com_falha_do_uv_grava_falha_com_a_saida_do_uv(
     _executar_com_falha()
 
     r = _resultado()
-    assert r.estado is Estado.FALHA
+    assert r.estado is EstadoAtualizacao.FALHA
     assert SAIDA_UV in r.mensagem
     assert r.fim is not None
 
@@ -176,7 +176,7 @@ def test_executar_sem_uv_no_path_ampliado_grava_falha_com_a_mensagem(
     _executar_com_falha()
 
     r = _resultado()
-    assert r.estado is Estado.FALHA
+    assert r.estado is EstadoAtualizacao.FALHA
     assert "`uv` não encontrado no PATH" in r.mensagem
 
 
@@ -191,27 +191,27 @@ def test_executar_com_excecao_inesperada_grava_falha(
     _executar_com_falha()
 
     r = _resultado()
-    assert r.estado is Estado.FALHA
+    assert r.estado is EstadoAtualizacao.FALHA
     assert "RuntimeError: bug no meio" in r.mensagem
 
 
 @pytest.mark.parametrize(
     ("codigo", "atraso_s", "estado"),
     [
-        ("0", 0, Estado.SUCESSO),
-        ("1", 0, Estado.FALHA),
+        ("0", 0, EstadoAtualizacao.SUCESSO),
+        ("1", 0, EstadoAtualizacao.FALHA),
         # De um ajudante anterior, que perdeu a corrida pelo lock: não é desta entrega.
-        ("1", -60, Estado.ENTREGUE),
+        ("1", -60, EstadoAtualizacao.ENTREGUE),
     ],
     ids=["ajudante-ok", "ajudante-falhou", "resultado-antigo"],
 )
 def test_ler_resultado_resolve_entregue_pelo_ajudante(
-    codigo: str, atraso_s: int, estado: Estado
+    codigo: str, atraso_s: int, estado: EstadoAtualizacao
 ) -> None:
     inicio = datetime.now(UTC) - timedelta(seconds=10)
-    gravar_resultado(Resultado(ID, Estado.ENTREGUE, "", inicio, None))
+    gravar_resultado(Resultado(ID, EstadoAtualizacao.ENTREGUE, "", inicio, None))
     pasta_atualizacao().joinpath(ARQUIVO_SAIDA).write_text("saída do ajudante\n")
-    assert _resultado().estado is Estado.ENTREGUE
+    assert _resultado().estado is EstadoAtualizacao.ENTREGUE
     arquivo = ajudante.pasta_reinstalacao() / ajudante.ARQUIVO_RESULTADO
     arquivo.parent.mkdir(parents=True)
     arquivo.write_text(codigo)
@@ -221,7 +221,7 @@ def test_ler_resultado_resolve_entregue_pelo_ajudante(
     r = _resultado()
 
     assert (r.id, r.estado) == (ID, estado)
-    if estado is not Estado.ENTREGUE:
+    if estado is not EstadoAtualizacao.ENTREGUE:
         assert r.mensagem == "saída do ajudante"
         assert r.fim is not None
 

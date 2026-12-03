@@ -434,6 +434,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/atualizacao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ler Atualizacao */
+        get: operations["ler_atualizacao_api_atualizacao_get"];
+        put?: never;
+        /** Agendar Atualizacao */
+        post: operations["agendar_atualizacao_api_atualizacao_post"];
+        /** Cancelar Atualizacao */
+        delete: operations["cancelar_atualizacao_api_atualizacao_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/atualizacao/resultado": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Dispensar Resultado */
+        delete: operations["dispensar_resultado_api_atualizacao_resultado_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -662,6 +698,11 @@ export interface components {
          */
         Estado: "OK" | "FALHA" | "não verificada" | "não configurado" | "aviso";
         /**
+         * EstadoAtualizacao
+         * @enum {string}
+         */
+        EstadoAtualizacao: "em_curso" | "entregue" | "sucesso" | "nada_a_reinstalar" | "falha";
+        /**
          * EstadoExecucao
          * @enum {string}
          */
@@ -681,6 +722,11 @@ export interface components {
             resultado?: components["schemas"]["VersionStatus"] | components["schemas"]["AtualizarResult"] | null;
             erro?: components["schemas"]["ErroApi"] | null;
         };
+        /**
+         * FaseAtualizacao
+         * @enum {string}
+         */
+        FaseAtualizacao: "nenhuma" | "agendada" | "em_curso";
         /**
          * GrupoPlugin
          * @enum {string}
@@ -922,6 +968,31 @@ export interface components {
             /** Versao Disco */
             versao_disco: string;
         };
+        /** Resultado */
+        Resultado: {
+            /** Id */
+            id: string;
+            estado: components["schemas"]["EstadoAtualizacao"];
+            /** Mensagem */
+            mensagem: string;
+            /**
+             * Inicio
+             * Format: date-time
+             */
+            inicio: string;
+            /** Fim */
+            fim: string | null;
+            /**
+             * Notificado
+             * @default false
+             */
+            notificado: boolean;
+            /**
+             * Dispensado
+             * @default false
+             */
+            dispensado: boolean;
+        };
         /** ResultadoTeste */
         ResultadoTeste: {
             estado: components["schemas"]["Estado"];
@@ -1079,6 +1150,19 @@ export interface components {
             liberada_em?: string | null;
             /** Chamados */
             chamados?: string[];
+        };
+        /** VistaAtualizacao */
+        VistaAtualizacao: {
+            estado: components["schemas"]["FaseAtualizacao"];
+            /** Id */
+            id: string | null;
+            /** Aguardando */
+            aguardando: string[];
+            /** Pode Agendar */
+            pode_agendar: boolean;
+            resultado: components["schemas"]["Resultado"] | null;
+            /** Instancia */
+            instancia: string;
         };
     };
     responses: never;
@@ -2016,6 +2100,82 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Instalacao"];
                 };
+            };
+        };
+    };
+    ler_atualizacao_api_atualizacao_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaAtualizacao"];
+                };
+            };
+        };
+    };
+    agendar_atualizacao_api_atualizacao_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VistaAtualizacao"];
+                };
+            };
+        };
+    };
+    cancelar_atualizacao_api_atualizacao_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    dispensar_resultado_api_atualizacao_resultado_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

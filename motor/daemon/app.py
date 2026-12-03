@@ -23,6 +23,7 @@ from motor.agendador import remover_agendador_antigo
 from motor.config import SECAO_REPOS
 from motor.config_edicao import Alteracao, ConfigEditavel, gravar, ler_para_edicao
 from motor.daemon import PORTA_PADRAO as PORTA_PADRAO
+from motor.daemon.atualizacao import Agendamento, VistaAtualizacao
 from motor.daemon.disparo import ligar_disparo, rodada
 from motor.daemon.erros import (
     MENSAGEM_INTERNA,
@@ -54,6 +55,7 @@ from motor.operacoes import (
     VersaoListada,
     VersionamentoLoader,
     avaliar_numero,
+    repos_do_ambiente,
     runners_com_progresso,
     travar_repo,
     versionamento_do_repo,
@@ -196,6 +198,7 @@ class _Contexto:
     fabrica: Callable[[RelatorProgresso], Runners]
     versionamento_repo: VersionamentoLoader
     inscricoes_em: Path
+    agendamento: Agendamento
     execucoes: Execucoes = field(default_factory=Execucoes)
 
     def leitura(self) -> Runners:
@@ -485,6 +488,28 @@ def _rotas_config(app: FastAPI, ctx: _Contexto) -> None:
         )
 
 
+def _rotas_atualizacao(app: FastAPI, ctx: _Contexto) -> None:
+    agendamento = ctx.agendamento
+
+    @app.get("/api/atualizacao")
+    def ler_atualizacao() -> VistaAtualizacao:
+        return agendamento.vista()
+
+    @app.post("/api/atualizacao", status_code=HTTPStatus.ACCEPTED)
+    def agendar_atualizacao() -> VistaAtualizacao:
+        agendamento.agendar()
+        agendamento.talvez_iniciar(ctx.leitura().carregar_repos())
+        return agendamento.vista()
+
+    @app.delete("/api/atualizacao", status_code=HTTPStatus.NO_CONTENT)
+    def cancelar_atualizacao() -> None:
+        agendamento.cancelar()
+
+    @app.delete("/api/atualizacao/resultado", status_code=HTTPStatus.NO_CONTENT)
+    def dispensar_resultado() -> None:
+        agendamento.dispensar()
+
+
 def _rotas_estaticos(app: FastAPI, estaticos: Path) -> None:
     raiz = estaticos.resolve()
 
@@ -499,16 +524,19 @@ def _rotas_estaticos(app: FastAPI, estaticos: Path) -> None:
         return FileResponse(raiz / "index.html")
 
 
-def criar_app(
+def criar_app(  # noqa: PLR0913
     fabrica: Callable[[RelatorProgresso], Runners],
     *,
     porta: int,
     estaticos: Path,
     inscricoes_em: Path,
     versionamento_repo: VersionamentoLoader = versionamento_do_repo,
+    agendamento: Agendamento | None = None,
 ) -> FastAPI:
     app = FastAPI()
-    ctx = _Contexto(fabrica, versionamento_repo, inscricoes_em)
+    ctx = _Contexto(
+        fabrica, versionamento_repo, inscricoes_em, agendamento or Agendamento()
+    )
     app.state.execucoes = ctx.execucoes  # gancho dos testes
     proteger(app, porta)
 
@@ -538,6 +566,7 @@ def criar_app(
     _rotas_execucao(app, ctx)
     _rotas_inscricoes(app, ctx)
     _rotas_config(app, ctx)
+    _rotas_atualizacao(app, ctx)
     _rotas_estaticos(app, estaticos)
     return app
 
@@ -577,11 +606,13 @@ def servir(
         except OSError as erro:
             raise ErroDeEntrada(f"porta {porta} em uso; use --porta") from erro
     remover_agendador_antigo(Path.home(), agendador.rodar_comando_do_sistema)
+    agendamento = Agendamento()
     app = criar_app(
         runners_com_progresso,
         porta=porta,
         estaticos=PASTA_ESTATICOS,
         inscricoes_em=arquivo.caminho_arquivo(),
+        agendamento=agendamento,
     )
-    ligar_disparo(app, partial(rodada, ambiente_filhos))
+    ligar_disparo(app, partial(rodada, ambiente_filhos), agendamento, repos_do_ambiente)
     _rodar(app, porta, abrir_navegador)
