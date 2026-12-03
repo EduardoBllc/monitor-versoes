@@ -200,8 +200,9 @@ class Agendamento:
         self._entregue_em: float | None = None
 
     def pode_agendar(self) -> bool:
-        return self._situacao() is servico.EstadoServico.ATIVO and bool(
-            novidades.novidades_para_exibir()
+        # Novidades primeiro: a situação do serviço é um subprocesso.
+        return bool(novidades.novidades_para_exibir()) and (
+            self._situacao() is servico.EstadoServico.ATIVO
         )
 
     def agendar(self) -> None:

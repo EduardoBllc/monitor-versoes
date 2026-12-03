@@ -1642,6 +1642,18 @@ def test_operacao_coberta_com_repo_ocupado_e_recusada_antes_do_banco(
     assert _MENSAGEM_DO_DONO[dono] in caplog.text
 
 
+@pytest.mark.parametrize("dono", [_agendada, _reinstalacao], ids=_IDS_DONOS[1:])
+def test_auditoria_com_atualizacao_pendente_e_recusada(
+    bordas, tmp_path, caplog, monkeypatch, dono
+):
+    nome = _repo_dir(tmp_path)
+    monkeypatch.setattr(cli, "abrir_sessao", lambda: pytest.fail("abriu o banco"))
+    with dono(nome, tmp_path), pytest.raises(SystemExit) as saida:
+        main(["verificar", "13.34.0", "--repo", nome, "--auditar"])
+    assert saida.value.code == 1
+    assert _MENSAGEM_DO_DONO[dono] in caplog.text
+
+
 @pytest.mark.parametrize(
     "comando",
     [["verificar", "--auditar"], ["consulta"], ["reconstruir-estado"]],

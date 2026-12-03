@@ -381,6 +381,28 @@ def test_repo_travado_por_fora_da_409_sem_criar_execucao(
     assert cliente.get(f"/api/repos/{REPO}/execucao").json() is None
 
 
+@pytest.mark.parametrize("dono", ["agendada", "reinstalacao"])
+def test_auditoria_com_atualizacao_pendente_da_409(
+    cliente: TestClient, dono: str
+) -> None:
+    from motor.trava import (
+        caminho_trava_agendada,
+        caminho_trava_reinstalacao,
+        tomar_dono,
+    )
+
+    arquivo = {
+        "agendada": caminho_trava_agendada,
+        "reinstalacao": caminho_trava_reinstalacao,
+    }[dono]()
+    url = f"/api/repos/{REPO}/versoes/{VERSAO}/verificacao"
+    with tomar_dono(REPO, arquivo):
+        r = cliente.post(url, json={"auditar": True})
+    assert r.status_code == HTTPStatus.CONFLICT
+    assert r.json()["tipo"] == TipoErro.ATUALIZACAO
+    assert cliente.get(f"/api/repos/{REPO}/execucao").json() is None
+
+
 def test_execucao_rodando_sem_lock_nao_recusa(
     cliente: TestClient, amb: Ambiente
 ) -> None:

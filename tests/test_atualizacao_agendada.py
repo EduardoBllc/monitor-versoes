@@ -252,7 +252,9 @@ def test_ler_resultado_resolve_entregue_pelo_ajudante(
 ) -> None:
     inicio = datetime.now(UTC) - timedelta(seconds=10)
     gravar_resultado(Resultado(ID, EstadoAtualizacao.ENTREGUE, "", inicio, None))
-    pasta_atualizacao().joinpath(ARQUIVO_SAIDA).write_text("saída do ajudante\n")
+    pasta_atualizacao().joinpath(ARQUIVO_SAIDA).write_text(
+        "saída do ajudante\n", encoding="utf-8"
+    )
     assert _resultado().estado is EstadoAtualizacao.ENTREGUE
     arquivo = ajudante.pasta_reinstalacao() / ajudante.ARQUIVO_RESULTADO
     arquivo.parent.mkdir(parents=True)

@@ -63,6 +63,7 @@ from motor.operacoes import (
 from motor.progresso import RelatorProgresso, silencioso
 from motor.services.versionamento import Versionamento
 from motor.teste_config import testar
+from motor.trava import exigir_sem_atualizacao
 
 INTERVALO_EVENTOS_S = 0.1
 ATRASO_NAVEGADOR_S = 1.0
@@ -306,6 +307,9 @@ def _rotas_operacoes(app: FastAPI, ctx: _Contexto) -> None:
 
     @app.post(f"{base}/verificacao", status_code=aceito)
     def verificar(repo: str, versao: str, corpo: PedidoVerificacao) -> Execucao:
+        if corpo.auditar:
+            # Sem o lock do repo, a trava da atualização não passaria pelo `travar()`.
+            exigir_sem_atualizacao()
         return ctx.disparar(
             repo,
             versao,

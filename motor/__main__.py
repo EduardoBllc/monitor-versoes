@@ -90,7 +90,7 @@ from motor.montagem import (
 )
 from motor.novidades import linha_aviso, novidades_do_cache
 from motor.progresso import Progresso, RelatorProgresso, silencioso
-from motor.trava import Trava, travar
+from motor.trava import Trava, exigir_sem_atualizacao, travar
 
 # Anotado Optional na declaracao: sem isso o `= None` do fallback conflita com
 # o tipo da funcao importada, e `if load_dotenv:` passa a ser lido como
@@ -761,12 +761,15 @@ def _trava_do_comando(
     """Lock do clone para os comandos que tocam worktree, checkpoint ou GC.
 
     As leituras (`consulta`, `verificar --auditar`, `reconstruir-estado`)
-    rodam com o repo ocupado: decisão 032.
+    rodam com o repo ocupado: decisão 032. A auditoria ainda respeita a
+    atualização agendada, que a mataria no meio (decisão 047).
     """
     if args.comando in {"criar", "atualizar"} or (
         args.comando == "verificar" and not args.auditar
     ):
         return _travar(args.repo)
+    if args.comando == "verificar":
+        exigir_sem_atualizacao()
     return contextlib.nullcontext()
 
 

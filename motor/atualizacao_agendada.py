@@ -39,8 +39,8 @@ TENTATIVAS_SUBSTITUIR = 5
 ESPERA_SUBSTITUIR_S = 0.05
 # ponytail: diretórios padrão do instalador do uv; gravar o caminho do uv na unit se aparecer outro
 DIRETORIOS_UV = (
-    Path("~/.local/bin"),
-    Path("~/.cargo/bin"),
+    Path(".local/bin"),
+    Path(".cargo/bin"),
     Path("/opt/homebrew/bin"),
     Path("/usr/local/bin"),
 )
@@ -153,7 +153,8 @@ def _redirecionar(log: Path) -> None:
 
 def _ampliar_path() -> None:
     # O ambiente do gerenciador de serviços (systemd, launchd) não tem o PATH do shell.
-    extras = [str(d.expanduser()) for d in DIRETORIOS_UV]
+    # Relativos ao home; os absolutos ficam como estão (`/` de pathlib).
+    extras = [str(Path.home() / d) for d in DIRETORIOS_UV]
     os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), *extras])
 
 
