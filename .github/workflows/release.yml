@@ -25,6 +25,7 @@ jobs:
           client-id: ${{ secrets.AGENTE_APP_CLIENT_ID }}
           private-key: ${{ secrets.AGENTE_APP_PRIVATE_KEY }}
       - uses: googleapis/release-please-action@v5.0.0
+        id: release
         with:
           token: ${{ steps.app.outputs.token }}
           config-file: release-please-config.json
@@ -32,16 +33,21 @@ jobs:
 
       # O uv.lock guarda a versão do próprio projeto e o CI roda `uv sync --locked`. O updater
       # de TOML do release-please não acha a entrada no uv.lock, então o lock é regerado aqui,
-      # na branch do PR de release aberto. Procura pela label, e não pelo output `pr` da action,
-      # que só vem quando o PR é criado ou alterado: um push na main sem `feat`/`fix` deixa o
-      # PR igual e não o informaria.
+      # na branch do PR de release aberto. Vale o output `pr` da action, que vem quando ela cria
+      # ou altera o PR: logo depois de criar, a busca pela label ainda não acha o PR novo (#263).
+      # Sem o output (push na main sem `feat`/`fix`, que deixa o PR igual), procura pela label.
       - name: Branch do PR de release
         id: branch
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.release.outputs.pr }}
         run: |
-          nome=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --label 'autorelease: pending' \
-            --json headRefName --jq '.[0].headRefName // ""')
+          if [ -n "$PR" ]; then
+            nome=$(jq -r '.headBranchName' <<< "$PR")
+          else
+            nome=$(gh pr list -R "$GITHUB_REPOSITORY" --state open --label 'autorelease: pending' \
+              --json headRefName --jq '.[0].headRefName // ""')
+          fi
           echo "nome=$nome" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7.0.1
         if: steps.branch.outputs.nome != ''
