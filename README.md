@@ -243,6 +243,10 @@ variável de ambiente, e o motor a exporta no início de todo comando:
 # Chave do provedor de sugestão `anthropic` (só ele a lê; veja "Sugestão de resolução por IA"):
 # ANTHROPIC_API_KEY = "..."
 
+# Token do provedor de sugestão `claude-code`, de `claude setup-token` (opcional: sem ele vale
+# o login do Claude Code):
+# CLAUDE_CODE_OAUTH_TOKEN = "..."
+
 # Worktrees de versão mantidas em disco entre operações (padrão 3). Mantendo as últimas
 # usadas, o comando seguinte na mesma versão reusa o diretório. 0 = descarta a cada run.
 WORKTREES_MANTIDAS = 3
@@ -488,6 +492,20 @@ provedor = "anthropic"
 A chave vai no `[ambiente]` como `ANTHROPIC_API_KEY`; outras credenciais da máquina não são
 usadas. Sem `[sugestao] provedor`, ou sem o extra, a interface fica como antes.
 
+Para usar a assinatura do Claude no lugar da chave da API, o provedor é o `claude-code`, que
+roda o Claude Code (`claude -p`) e não precisa do extra:
+
+```toml
+[sugestao]
+provedor = "claude-code"
+# modelo = "claude-opus-5-5"   # padrão
+```
+
+Vale o login já feito no Claude Code ou um `CLAUDE_CODE_OAUTH_TOKEN` (de `claude setup-token`)
+no `[ambiente]`, e o uso entra no limite do plano. A `ANTHROPIC_API_KEY` não é repassada ao
+`claude`, para o uso não ir à API. O `claude` é procurado no `PATH` e em `~/.local/bin`; o
+`diagnostico` acusa quando não o acha.
+
 Em arquivo pendente do tipo `conteudo`, o botão **Sugerir blocos abertos** pede uma proposta
 para cada bloco do resultado ainda aberto, e a lente **Sugerir** de um bloco pede só a dele.
 A proposta aparece numa faixa abaixo do bloco, com o conteúdo e o "Por quê:", e não muda o
@@ -500,8 +518,10 @@ resultado até o **Aplicar**, que vale como decisão do bloco (o Ctrl+Z o desfaz
 | os lados (base, ours e theirs) de cada bloco pedido | blocos não pedidos e o trecho que mesclou sem conflito |
 | mensagem do commit aplicado | histórico e diff de outros commits |
 | identificador da tarefa que a mensagem cita (sem tarefa, não vai) | dados da fonte de tarefas além do identificador |
+| só no `claude-code`: o bloco de ambiente do Claude Code (pasta temporária, sistema, shell) e o e-mail da conta logada | `CLAUDE.md`, hooks, MCP e configuração da máquina |
 
-O porquê em [decisão 038](docs/decisoes/038-sugestao-de-resolucao-por-ia.md).
+O porquê em [decisão 038](docs/decisoes/038-sugestao-de-resolucao-por-ia.md) e, para o
+`claude-code`, na [046](docs/decisoes/046-sugestao-pela-assinatura-do-claude.md).
 
 ### Editar a configuração pela interface
 
