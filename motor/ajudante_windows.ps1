@@ -7,7 +7,8 @@ O motor grava antes.json e comando.json em -Pasta e dispara este script fora
 do ambiente. O uv só troca o ambiente sem nenhum processo dele vivo; por isso
 o script espera o motor sair, encerra o daemon, espera o ambiente ficar
 livre, roda o uv, mostra as mudanças, sobe o daemon de novo se ele rodava e
-grava 0 ou 1 em -Pasta\resultado.
+grava 0 ou 1 em -Pasta\resultado. Do motor sair até o fim, segura o lock de
+-Trava (o reinstalacao.lock), no mesmo byte -ByteTrava do msvcrt.locking.
 #>
 [CmdletBinding()]
 param(
@@ -16,7 +17,9 @@ param(
     [Parameter(Mandatory = $true)][string]$Ambiente,
     [Parameter(Mandatory = $true)][string]$Bin,
     [Parameter(Mandatory = $true)][string]$Pids,
-    [Parameter(Mandatory = $true)][int]$PrazoProcessos
+    [Parameter(Mandatory = $true)][int]$PrazoProcessos,
+    [Parameter(Mandatory = $true)][string]$Trava,
+    [Parameter(Mandatory = $true)][long]$ByteTrava
 )
 
 # Os mesmos nomes de motor/agendador.py e motor/servico.py.
@@ -34,6 +37,9 @@ $EXECUTAVEIS_DO_MOTOR = 'monitor-versoes*.exe'
 $RESULTADO_OK = 0
 $RESULTADO_FALHA = 1
 $INTERVALO_MS = 500
+# O mesmo intervalo dos donos em motor/trava.py.
+$ESPERA_TRAVA_MS = 50
+$TAMANHO_TRAVA = 1
 
 function Wait-AmbienteLivre {
     # Devolve os processos que ainda usam o ambiente quando o prazo acaba.
@@ -63,6 +69,31 @@ function Wait-AmbienteLivre {
     }
 }
 
+function Wait-Trava {
+    # Devolve o arquivo com o byte travado, ou $null se o prazo acabar com outro dono.
+    param(
+        [string]$Arquivo,
+        [long]$Byte,
+        [datetime]$Limite,
+        [int]$IntervaloMs
+    )
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Arquivo))
+    # Compartilhado: quem só confere (o `ocupado` do motor) abre o mesmo arquivo.
+    $fluxo = [IO.File]::Open($Arquivo, 'OpenOrCreate', 'ReadWrite', 'ReadWrite')
+    while ($true) {
+        try {
+            $fluxo.Lock($Byte, $TAMANHO_TRAVA)
+            return $fluxo
+        } catch [IO.IOException] {
+            if ((Get-Date) -ge $Limite) {
+                $fluxo.Dispose()
+                return $null
+            }
+            Start-Sleep -Milliseconds $IntervaloMs
+        }
+    }
+}
+
 $codificacaoAnterior = [Console]::OutputEncoding
 $codificacaoTrocada = $false
 try {
@@ -75,6 +106,7 @@ try {
 
 $resultado = $RESULTADO_FALHA
 $ativadas = @()
+$fluxoTrava = $null
 # Um prazo só para a espera dos PIDs e a do ambiente.
 $limite = (Get-Date).AddSeconds($PrazoProcessos)
 try {
@@ -83,49 +115,56 @@ try {
         Wait-Process -Id ([int]$id) -Timeout $restante -ErrorAction SilentlyContinue
     }
 
-    # Ativada é o daemon que deve rodar; desativada é um `daemon parar`, que a reinstalação respeita.
-    # A tarefa legada (`serve`) também segura o ambiente se a migração do `pos-reinstalar` falhou.
-    $ativadas = @(foreach ($nome in @($TAREFA_DAEMON, $TAREFA_SERVE)) {
-            $tarefa = Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
-            if ($null -ne $tarefa -and $tarefa.State -ne $ESTADO_DESATIVADA) {
-                $nome
-            }
-        })
-    foreach ($nome in $ativadas) {
-        # Desativada, o gatilho de 1 min não sobe o daemon no meio do uv.
-        & $SCHTASKS $ACAO_ALTERAR /tn $nome $FLAG_DESATIVAR *> $null
-        & $SCHTASKS /end /tn $nome *> $null
-    }
-
-    $vivos = @(Wait-AmbienteLivre -Ambiente $Ambiente -Bin $Bin -Executaveis $EXECUTAVEIS_DO_MOTOR -Limite $limite -IntervaloMs $INTERVALO_MS)
-    if ($vivos.Count -gt 0) {
-        Write-Output 'A reinstalação não começou: estes processos ainda usam o monitor-versoes.'
-        foreach ($processo in $vivos) {
-            Write-Output "  $($processo.Id) $($processo.Path)"
-        }
-        Write-Output 'Feche-os e rode o comando de novo.'
+    # Sem o lock, outra atualização está em curso: nada de parar o daemon nem chamar o uv.
+    $fluxoTrava = Wait-Trava -Arquivo $Trava -Byte $ByteTrava -Limite $limite -IntervaloMs $ESPERA_TRAVA_MS
+    if ($null -eq $fluxoTrava) {
+        Write-Output 'A reinstalação não começou: outra atualização do monitor-versoes está em curso.'
+        Write-Output 'Espere ela terminar e rode o comando de novo.'
     } else {
-        # Em duas linhas: no 5.1, o ConvertFrom-Json devolve a lista inteira como um objeto só.
-        $json = Get-Content -LiteralPath (Join-Path -Path $Pasta -ChildPath $ARQUIVO_COMANDO) -Raw -Encoding UTF8 | ConvertFrom-Json
-        $comando = @($json)
-        $argumentos = @($comando | Select-Object -Skip 1)
-        $linha = ($comando | ForEach-Object { if ($_ -match '\s') { '"{0}"' -f $_ } else { $_ } }) -join ' '
-        try {
-            & $comando[0] @argumentos
-            $codigoUv = $LASTEXITCODE
-        } catch {
-            Write-Output $_.Exception.Message
-            $codigoUv = $RESULTADO_FALHA
+        # Ativada é o daemon que deve rodar; desativada é um `daemon parar`, que a reinstalação respeita.
+        # A tarefa legada (`serve`) também segura o ambiente se a migração do `pos-reinstalar` falhou.
+        $ativadas = @(foreach ($nome in @($TAREFA_DAEMON, $TAREFA_SERVE)) {
+                $tarefa = Get-ScheduledTask -TaskName $nome -ErrorAction SilentlyContinue
+                if ($null -ne $tarefa -and $tarefa.State -ne $ESTADO_DESATIVADA) {
+                    $nome
+                }
+            })
+        foreach ($nome in $ativadas) {
+            # Desativada, o gatilho de 1 min não sobe o daemon no meio do uv.
+            & $SCHTASKS $ACAO_ALTERAR /tn $nome $FLAG_DESATIVAR *> $null
+            & $SCHTASKS /end /tn $nome *> $null
         }
-        if ($codigoUv -eq 0) {
-            $resultado = $RESULTADO_OK
-            & $Motor $COMANDO_POS_REINSTALAR
-            if ($LASTEXITCODE -ne 0) {
-                Write-Output 'A reinstalação deu certo, mas não deu para listar o que mudou (o erro está acima).'
+
+        $vivos = @(Wait-AmbienteLivre -Ambiente $Ambiente -Bin $Bin -Executaveis $EXECUTAVEIS_DO_MOTOR -Limite $limite -IntervaloMs $INTERVALO_MS)
+        if ($vivos.Count -gt 0) {
+            Write-Output 'A reinstalação não começou: estes processos ainda usam o monitor-versoes.'
+            foreach ($processo in $vivos) {
+                Write-Output "  $($processo.Id) $($processo.Path)"
             }
+            Write-Output 'Feche-os e rode o comando de novo.'
         } else {
-            Write-Output 'A reinstalação falhou (o erro do uv está acima). Para tentar à mão:'
-            Write-Output "  $linha"
+            # Em duas linhas: no 5.1, o ConvertFrom-Json devolve a lista inteira como um objeto só.
+            $json = Get-Content -LiteralPath (Join-Path -Path $Pasta -ChildPath $ARQUIVO_COMANDO) -Raw -Encoding UTF8 | ConvertFrom-Json
+            $comando = @($json)
+            $argumentos = @($comando | Select-Object -Skip 1)
+            $linha = ($comando | ForEach-Object { if ($_ -match '\s') { '"{0}"' -f $_ } else { $_ } }) -join ' '
+            try {
+                & $comando[0] @argumentos
+                $codigoUv = $LASTEXITCODE
+            } catch {
+                Write-Output $_.Exception.Message
+                $codigoUv = $RESULTADO_FALHA
+            }
+            if ($codigoUv -eq 0) {
+                $resultado = $RESULTADO_OK
+                & $Motor $COMANDO_POS_REINSTALAR
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Output 'A reinstalação deu certo, mas não deu para listar o que mudou (o erro está acima).'
+                }
+            } else {
+                Write-Output 'A reinstalação falhou (o erro do uv está acima). Para tentar à mão:'
+                Write-Output "  $linha"
+            }
         }
     }
 } finally {
@@ -134,6 +173,11 @@ try {
         & $SCHTASKS /run /tn $nome *> $null
     }
     Set-Content -LiteralPath (Join-Path -Path $Pasta -ChildPath $ARQUIVO_RESULTADO) -Value $resultado -NoNewline -Encoding Ascii
+    if ($null -ne $fluxoTrava) {
+        # Depois do resultado: quem encontra o lock livre já encontra o desfecho.
+        $fluxoTrava.Unlock($ByteTrava, $TAMANHO_TRAVA)
+        $fluxoTrava.Dispose()
+    }
     if ($codificacaoTrocada) {
         [Console]::OutputEncoding = $codificacaoAnterior
     }

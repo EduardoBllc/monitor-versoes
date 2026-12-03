@@ -1,8 +1,9 @@
-import { Button, Group, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Button, Group, Modal, Stack, Text, TextInput, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { Metodo, api } from "../api/cliente";
+import { TRAVA_MOTOR, useTravaMotor } from "../atualizacaoMotor";
 import { notificarErro } from "./notificar";
 import type { Avaliacao, Sugestao } from "../api/tipos";
 
@@ -22,6 +23,7 @@ export function ModalCriar({
   aoCriar: (numero: string) => void;
 }) {
   const [numero, setNumero] = useState("");
+  const travaMotor = useTravaMotor();
   const [atrasado] = useDebouncedValue(numero.trim(), DEBOUNCE_MS);
   const base = `/api/repos/${encodeURIComponent(repo)}/versoes`;
   const sugestoes = useQuery({
@@ -60,7 +62,7 @@ export function ModalCriar({
 
   const confirmar = (e: SyntheticEvent) => {
     e.preventDefault();
-    if (!pronto) return;
+    if (!pronto || travaMotor) return;
     aoCriar(atrasado);
     setNumero("");
     aoFechar();
@@ -99,9 +101,14 @@ export function ModalCriar({
             <Button variant="default" onClick={fechar}>
               Cancelar
             </Button>
-            <Button type="submit" color="orange" disabled={!pronto}>
-              Criar e publicar
-            </Button>
+            {/* Botão desabilitado não recebe o hover: o tooltip fica no invólucro. */}
+            <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
+              <span>
+                <Button type="submit" color="orange" disabled={!pronto || travaMotor}>
+                  Criar e publicar
+                </Button>
+              </span>
+            </Tooltip>
           </Group>
         </Stack>
       </form>

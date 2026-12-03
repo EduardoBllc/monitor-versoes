@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, type JSX, type MouseEvent, type ReactNode } from "react";
 import type { InscricaoVista } from "../api/tipos";
+import { useAtualizacaoMotor } from "../atualizacaoMotor";
 import { AvisoVersao } from "../componentes/AvisoVersao";
 import { ModalResultado } from "../componentes/ModalResultado";
 import { PROGRESSO_INICIAL, estaRodando } from "../execucoes";
@@ -78,6 +79,7 @@ export function Casca({ children }: { children: ReactNode }): JSX.Element {
   const { retomar } = operacoes;
   const { repo } = alvoDa(useRota());
   const instalacao = useInstalacao();
+  const motor = useAtualizacaoMotor();
   useAvisosDasInscricoes();
   // Só quando o repo muda: ir do repo à versão, ou à home e voltar, não reabre os avisos já fechados.
   const retomado = useRef<string | undefined>(undefined);
@@ -112,7 +114,7 @@ export function Casca({ children }: { children: ReactNode }): JSX.Element {
           <Group gap="xs" ml="auto" wrap="nowrap">
             <BotaoPaleta />
             <Box visibleFrom="sm">
-              <AvisoVersao novidades={instalacao.data?.novidades ?? []} />
+              <AvisoVersao novidades={instalacao.data?.novidades ?? []} motor={motor} />
             </Box>
             <Button
               variant="default"

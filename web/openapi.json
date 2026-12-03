@@ -1321,6 +1321,60 @@
           }
         }
       }
+    },
+    "/api/atualizacao": {
+      "get": {
+        "summary": "Ler Atualizacao",
+        "operationId": "ler_atualizacao_api_atualizacao_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaAtualizacao"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Agendar Atualizacao",
+        "operationId": "agendar_atualizacao_api_atualizacao_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VistaAtualizacao"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Cancelar Atualizacao",
+        "operationId": "cancelar_atualizacao_api_atualizacao_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
+    "/api/atualizacao/resultado": {
+      "delete": {
+        "summary": "Dispensar Resultado",
+        "operationId": "dispensar_resultado_api_atualizacao_resultado_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1891,6 +1945,17 @@
         ],
         "title": "Estado"
       },
+      "EstadoAtualizacao": {
+        "type": "string",
+        "enum": [
+          "em_curso",
+          "entregue",
+          "sucesso",
+          "nada_a_reinstalar",
+          "falha"
+        ],
+        "title": "EstadoAtualizacao"
+      },
       "EstadoExecucao": {
         "type": "string",
         "enum": [
@@ -1964,6 +2029,15 @@
           "estado"
         ],
         "title": "Execucao"
+      },
+      "FaseAtualizacao": {
+        "type": "string",
+        "enum": [
+          "nenhuma",
+          "agendada",
+          "em_curso"
+        ],
+        "title": "FaseAtualizacao"
       },
       "GrupoPlugin": {
         "type": "string",
@@ -2603,6 +2677,57 @@
         ],
         "title": "Resolucao"
       },
+      "Resultado": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoAtualizacao"
+          },
+          "mensagem": {
+            "type": "string",
+            "title": "Mensagem"
+          },
+          "inicio": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Inicio"
+          },
+          "fim": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fim"
+          },
+          "notificado": {
+            "type": "boolean",
+            "title": "Notificado",
+            "default": false
+          },
+          "dispensado": {
+            "type": "boolean",
+            "title": "Dispensado",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "estado",
+          "mensagem",
+          "inicio",
+          "fim"
+        ],
+        "title": "Resultado"
+      },
       "ResultadoTeste": {
         "properties": {
           "estado": {
@@ -2722,6 +2847,7 @@
           "resposta",
           "motor",
           "ocupado",
+          "atualizacao",
           "desatualizado",
           "interno"
         ],
@@ -3045,6 +3171,59 @@
         },
         "type": "object",
         "title": "VersionStatus"
+      },
+      "VistaAtualizacao": {
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/FaseAtualizacao"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "aguardando": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aguardando"
+          },
+          "pode_agendar": {
+            "type": "boolean",
+            "title": "Pode Agendar"
+          },
+          "resultado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Resultado"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instancia": {
+            "type": "string",
+            "title": "Instancia"
+          }
+        },
+        "type": "object",
+        "required": [
+          "estado",
+          "id",
+          "aguardando",
+          "pode_agendar",
+          "resultado",
+          "instancia"
+        ],
+        "title": "VistaAtualizacao"
       }
     }
   }

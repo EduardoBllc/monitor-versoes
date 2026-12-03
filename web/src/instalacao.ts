@@ -4,7 +4,7 @@ import { TipoOrigem } from "./api/enums";
 import type { Instalacao, PluginInstalado } from "./api/tipos";
 import { SECAO_DO_GRUPO, type Secao } from "./configSecoes";
 
-const CHAVE_INSTALACAO = ["instalacao"];
+export const CHAVE_INSTALACAO = ["instalacao"];
 
 // Uma busca por abertura: quem renova o cache é a checagem em segundo plano.
 export const useInstalacao = () =>

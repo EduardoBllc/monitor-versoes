@@ -10,10 +10,11 @@ import sys
 from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
+from typing import IO, Any
 
 from motor import console, servico
 from motor.config import diretorio_dados
-from motor.errors import ErroDeEntrada, RepoOcupado
+from motor.errors import ErroDeEntrada, MotorError, RepoOcupado
 from motor.inscricoes import NOME_TRAVA_INSCRICOES
 from motor.instalacao import (
     PACOTE_MOTOR,
@@ -23,7 +24,12 @@ from motor.instalacao import (
     registro_de_json,
     registro_para_json,
 )
-from motor.trava import caminho_trava_inscricoes, travar_arquivo
+from motor.trava import (
+    BYTE_TRAVADO_WINDOWS,
+    caminho_trava_inscricoes,
+    caminho_trava_reinstalacao,
+    travar_arquivo,
+)
 
 PASTA_REINSTALACAO = "reinstalacao"
 ARQUIVO_ANTES = "antes.json"
@@ -47,6 +53,8 @@ class ArgPowershell(StrEnum):
     BIN = "-Bin"
     PIDS = "-Pids"
     PRAZO_PROCESSOS = "-PrazoProcessos"
+    TRAVA = "-Trava"
+    BYTE_TRAVA = "-ByteTrava"
 
 
 def pasta_reinstalacao() -> Path:
@@ -75,24 +83,44 @@ def _bin_uv() -> Path:
     return Path(shutil.which(PACOTE_MOTOR) or servico.executavel_motor()).parent
 
 
-def _disparar(cmd: list[str]) -> int:
+Disparar = Callable[[list[str], IO[Any] | None, bool], int]
+
+
+def _disparar(cmd: list[str], saida: IO[Any] | None, exigir_breakaway: bool) -> int:
+    erros = subprocess.STDOUT if saida is not None else None
     # Ramo literal: as flags só existem no Windows (ver `trava.py`).
     if sys.platform != "win32":
-        return subprocess.Popen(cmd).pid
+        return subprocess.Popen(cmd, stdout=saida, stderr=erros).pid
     # Com console, FLAGS_SEM_JANELA é 0: o ajudante escreve no console de quem chamou.
     grupo = subprocess.CREATE_NEW_PROCESS_GROUP | console.FLAGS_SEM_JANELA
     try:
         # Fora do job do terminal, para não morrer junto com o trampolim.
         return subprocess.Popen(
-            cmd, creationflags=grupo | subprocess.CREATE_BREAKAWAY_FROM_JOB
+            cmd,
+            stdout=saida,
+            stderr=erros,
+            creationflags=grupo | subprocess.CREATE_BREAKAWAY_FROM_JOB,
         ).pid
-    except OSError:
+    except OSError as e:
+        if exigir_breakaway:
+            # Preso ao job, o ajudante morreria com o `schtasks /end` do daemon
+            # e deixaria a tarefa desativada.
+            raise MotorError(
+                f"não deu para disparar o ajudante fora do job do processo: {e}"
+            ) from e
         # Job que não deixa sair: o ajudante fica nele e torce.
-        return subprocess.Popen(cmd, creationflags=grupo).pid
+        return subprocess.Popen(
+            cmd, stdout=saida, stderr=erros, creationflags=grupo
+        ).pid
 
 
 def entregar(
-    antes: Registro, cmd: list[str], disparar: Callable[[list[str]], int] = _disparar
+    antes: Registro,
+    cmd: list[str],
+    *,
+    saida: IO[Any] | None = None,
+    agendada: bool = False,
+    disparar: Disparar = _disparar,
 ) -> None:
     try:
         travar_arquivo(NOME_TRAVA_INSCRICOES, caminho_trava_inscricoes()).soltar()
@@ -132,7 +160,13 @@ def entregar(
             f"{os.getpid()},{os.getppid()}",
             ArgPowershell.PRAZO_PROCESSOS,
             str(PRAZO_PROCESSOS_S),
-        ]
+            ArgPowershell.TRAVA,
+            str(caminho_trava_reinstalacao()),
+            ArgPowershell.BYTE_TRAVA,
+            str(BYTE_TRAVADO_WINDOWS),
+        ],
+        saida,
+        agendada,
     )
     if estado := os.environ.get(VAR_ESTADO):
         Path(estado).write_text(str(pid), encoding=CODIFICACAO)

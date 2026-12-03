@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from enum import StrEnum
 from itertools import groupby
@@ -19,11 +20,13 @@ from motor.agendador import Sistema
 from motor.cli_daemon import COMANDO_DAEMON, AcaoDaemon
 from motor.config import diretorio_cache
 from motor.errors import (
+    AtualizacaoPendente,
     BackendIndisponivel,
     CodigoSaida,
     ErroDeEntrada,
     MotorError,
     OrigemRecusada,
+    RepoOcupado,
 )
 from motor.instalacao import (
     PACOTE_MOTOR,
@@ -55,6 +58,14 @@ from motor.novidades import (
     novidades_para_exibir,
     ref_mais_nova,
     rodar_git,
+)
+from motor.trava import (
+    NOME_TRAVA_REINSTALACAO,
+    Trava,
+    caminho_trava_agendada,
+    caminho_trava_reinstalacao,
+    ocupado,
+    tomar_dono,
 )
 
 COMANDO_PLUGIN = "plugin"
@@ -200,10 +211,40 @@ def _reinstala_pelo_ajudante() -> bool:
     return sys.platform == Sistema.WINDOWS
 
 
-def _reinstalar(antes: Registro, cmd: list[str]) -> None:
+def _travar_reinstalacao() -> Trava:
+    try:
+        trava = tomar_dono(NOME_TRAVA_REINSTALACAO, caminho_trava_reinstalacao())
+    except RepoOcupado:
+        raise AtualizacaoPendente() from None
+    # Depois de tomar a própria trava, como em `travar`: na ordem inversa, o
+    # daemon poderia agendar entre a conferência e o lock.
+    try:
+        if ocupado(caminho_trava_agendada()):
+            raise AtualizacaoPendente()
+    except BaseException:
+        trava.soltar()
+        raise
+    return trava
+
+
+def _reinstalar(antes: Registro, cmd: list[str], *, agendada: bool = False) -> None:
+    # Com `agendada`, quem chama (o executor da atualização) já segura as duas travas.
+    with nullcontext() if agendada else _travar_reinstalacao():
+        _reinstalar_travado(antes, cmd, agendada)
+
+
+def _reinstalar_travado(antes: Registro, cmd: list[str], agendada: bool) -> None:
     if _reinstala_pelo_ajudante():
-        ajudante.entregar(antes, cmd)
-        print("A reinstalação continua num processo à parte, neste console.")
+        # O ajudante toma o `reinstalacao.lock` quando este processo sai.
+        if not agendada:
+            ajudante.entregar(antes, cmd)
+            print("A reinstalação continua num processo à parte, neste console.")
+            return
+        # O ajudante escreve no mesmo `saida.log`: o que está no buffer vai antes.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        ajudante.entregar(antes, cmd, saida=sys.stdout, agendada=True)
+        print("A reinstalação continua no ajudante do Windows.")
         return
     if executar_uv(cmd) != 0:
         print(
@@ -287,8 +328,14 @@ def _instalar(reg: Registro, origem: str) -> list[str]:
 
 
 def _atualizar(
-    reg: Registro, origens: dict[str, Origem], nomes: set[str], pedido: bool
-) -> None:
+    reg: Registro,
+    origens: dict[str, Origem],
+    nomes: set[str],
+    pedido: bool,
+    *,
+    agendada: bool = False,
+) -> bool:
+    """Reinstala o que tem versão nova entre `nomes`; `False` se não havia nada."""
     publicados: list[str] = []
     sem_resposta: list[str] = []
     url_motor = url_do_motor()
@@ -328,9 +375,10 @@ def _atualizar(
             if sem_resposta
             else "Está tudo em dia; nada a reinstalar."
         )
-        return
+        return False
     extras = [arg for nome in publicados for arg in (ArgUv.UPGRADE_PACKAGE, nome)]
-    _reinstalar(reg, [*comando_reinstalar(novo), *extras])
+    _reinstalar(reg, [*comando_reinstalar(novo), *extras], agendada=agendada)
+    return True
 
 
 def plugin(args: argparse.Namespace) -> None:
