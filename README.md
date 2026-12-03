@@ -105,7 +105,10 @@ estão no [CHANGELOG.md](CHANGELOG.md).
 
 Com o daemon rodando como serviço, o aviso de versão nova na web tem um botão que agenda essa
 mesma atualização. Do agendamento até o fim, uma trava global recusa as operações nos repos
-(Verificar, Atualizar, inscrições), na web, na TUI e na CLI; o porquê está na
+(Verificar, Atualizar, Criar…) na web, na TUI e na CLI, e também os comandos que reinstalam
+(`atualizar-motor`, `plugin instalar|atualizar|remover`, `configurar` ao instalar plugin); as
+inscrições vencidas não falham, ficam para a vez seguinte. Uma reinstalação feita no terminal
+segura a mesma trava enquanto roda. O porquê está na
 [047](docs/decisoes/047-atualizacao-agendada-pela-web.md).
 
 No máximo uma vez por dia, sem atrasar o comando, o motor confere se há versão nova do motor

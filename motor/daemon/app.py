@@ -532,10 +532,16 @@ def criar_app(  # noqa: PLR0913
     inscricoes_em: Path,
     versionamento_repo: VersionamentoLoader = versionamento_do_repo,
     agendamento: Agendamento | None = None,
+    execucoes: Execucoes | None = None,
 ) -> FastAPI:
+    """`execucoes` vem de fora quando o `agendamento` precisa enxergá-las (`servir`)."""
     app = FastAPI()
     ctx = _Contexto(
-        fabrica, versionamento_repo, inscricoes_em, agendamento or Agendamento()
+        fabrica,
+        versionamento_repo,
+        inscricoes_em,
+        agendamento or Agendamento(),
+        execucoes or Execucoes(),
     )
     app.state.execucoes = ctx.execucoes  # gancho dos testes
     proteger(app, porta)
@@ -606,13 +612,15 @@ def servir(
         except OSError as erro:
             raise ErroDeEntrada(f"porta {porta} em uso; use --porta") from erro
     remover_agendador_antigo(Path.home(), agendador.rodar_comando_do_sistema)
-    agendamento = Agendamento()
+    execucoes = Execucoes()
+    agendamento = Agendamento(executando=execucoes.repos_rodando)
     app = criar_app(
         runners_com_progresso,
         porta=porta,
         estaticos=PASTA_ESTATICOS,
         inscricoes_em=arquivo.caminho_arquivo(),
         agendamento=agendamento,
+        execucoes=execucoes,
     )
     ligar_disparo(app, partial(rodada, ambiente_filhos), agendamento, repos_do_ambiente)
     _rodar(app, porta, abrir_navegador)

@@ -180,6 +180,48 @@ def test_executar_sem_uv_no_path_ampliado_grava_falha_com_a_mensagem(
     assert "`uv` não encontrado no PATH" in r.mensagem
 
 
+def test_executar_que_nao_grava_o_desfecho_grava_falha(
+    inst: Instalacao, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _com_novidade(inst)
+    monkeypatch.setattr(cli_instalacao, "_reinstala_pelo_ajudante", lambda: True)
+    monkeypatch.setattr(ajudante, "entregar", lambda antes, cmd, **kw: None)
+    gravar = atualizacao_agendada.gravar_resultado
+
+    def gravar_sem_entregue(r: Resultado) -> None:
+        if r.estado is EstadoAtualizacao.ENTREGUE:
+            raise PermissionError("resultado.json aberto por outro processo")
+        gravar(r)
+
+    monkeypatch.setattr(atualizacao_agendada, "gravar_resultado", gravar_sem_entregue)
+
+    _executar_com_falha()
+
+    r = _resultado()
+    assert r.estado is EstadoAtualizacao.FALHA
+    assert "PermissionError" in r.mensagem
+
+
+def test_gravar_resultado_espera_o_leitor_soltar_o_arquivo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Windows: o daemon lendo o resultado.json impede a troca por instantes.
+    substituir = os.replace
+    recusas = [PermissionError(), PermissionError()]
+
+    def replace_com_leitor(origem: str, destino: Path) -> None:
+        if recusas:
+            raise recusas.pop()
+        substituir(origem, destino)
+
+    monkeypatch.setattr(os, "replace", replace_com_leitor)
+    agora = datetime.now(UTC)
+
+    gravar_resultado(Resultado(ID, EstadoAtualizacao.SUCESSO, "", agora, agora))
+
+    assert _resultado().estado is EstadoAtualizacao.SUCESSO
+
+
 def test_executar_com_excecao_inesperada_grava_falha(
     inst: Instalacao, monkeypatch: pytest.MonkeyPatch
 ) -> None:

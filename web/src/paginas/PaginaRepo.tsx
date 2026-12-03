@@ -41,13 +41,16 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
           <Title order={2}>{repo}</Title>
           {buscando && <Loader size="xs" />}
         </Group>
+        {/* Botão desabilitado não recebe o hover: o tooltip fica no invólucro. */}
         <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
-          <Button
-            disabled={ocupado || caminho == null}
-            onClick={() => setCriando(true)}
-          >
-            Nova versão
-          </Button>
+          <span>
+            <Button
+              disabled={ocupado || caminho == null}
+              onClick={() => setCriando(true)}
+            >
+              Nova versão
+            </Button>
+          </span>
         </Tooltip>
       </Group>
       {caminho === null && (

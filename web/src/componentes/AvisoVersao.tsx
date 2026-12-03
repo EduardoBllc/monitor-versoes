@@ -26,7 +26,7 @@ function Linha({
 }: {
   cor: string;
   title?: string;
-  acao?: { rotulo: string; aoClicar: () => void };
+  acao?: { rotulo: string; aoClicar: () => void; nome?: string };
   children: ReactNode;
 }) {
   return (
@@ -42,7 +42,13 @@ function Linha({
         {children}
       </Text>
       {acao && (
-        <Button size="compact-xs" variant="light" color={cor} onClick={acao.aoClicar}>
+        <Button
+          size="compact-xs"
+          variant="light"
+          color={cor}
+          aria-label={acao.nome}
+          onClick={acao.aoClicar}
+        >
           {acao.rotulo}
         </Button>
       )}
@@ -105,7 +111,12 @@ export function AvisoVersao({
   return (
     <Linha
       cor="orange"
-      acao={vista?.pode_agendar ? { rotulo: "Atualizar", aoClicar: motor.agendar } : undefined}
+      acao={
+        vista?.pode_agendar
+          ? // Nome próprio: "Atualizar" é também a ação da versão, na mesma tela.
+            { rotulo: "Atualizar", aoClicar: motor.agendar, nome: "Atualizar o monitor-versoes" }
+          : undefined
+      }
     >
       {primeira.texto} {comando}
     </Linha>

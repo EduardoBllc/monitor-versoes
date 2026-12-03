@@ -101,10 +101,13 @@ export function ModalCriar({
             <Button variant="default" onClick={fechar}>
               Cancelar
             </Button>
+            {/* Botão desabilitado não recebe o hover: o tooltip fica no invólucro. */}
             <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
-              <Button type="submit" color="orange" disabled={!pronto || travaMotor}>
-                Criar e publicar
-              </Button>
+              <span>
+                <Button type="submit" color="orange" disabled={!pronto || travaMotor}>
+                  Criar e publicar
+                </Button>
+              </span>
             </Tooltip>
           </Group>
         </Stack>

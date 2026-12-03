@@ -34,15 +34,18 @@ export function ModalConfirmarLote({
             <Button variant="default" onClick={aoCancelar}>
               Cancelar
             </Button>
+            {/* Botão desabilitado não recebe o hover: o tooltip fica no invólucro. */}
             <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
-              <Button
-                color="orange"
-                data-autofocus
-                disabled={travaMotor}
-                onClick={aoConfirmar}
-              >
-                Aplicar e publicar
-              </Button>
+              <span>
+                <Button
+                  color="orange"
+                  data-autofocus
+                  disabled={travaMotor}
+                  onClick={aoConfirmar}
+                >
+                  Aplicar e publicar
+                </Button>
+              </span>
             </Tooltip>
           </Group>
         </Stack>

@@ -28,9 +28,11 @@ novo antes de concluir que há dono, e os donos insistem por mais tempo para nã
 existe (inscrição `PULADA`, CLI sai com 1) sem ramificar em cada chamador; a API a distingue pelo
 tipo `atualizacao`, para a web explicar o motivo.
 
-**O agendamento espera as inscrições.** Com a trava agendada tomada, nada novo começa; o daemon
-lança o executor só quando as inscrições e os repos estão livres, e a vista lista o que aguarda.
-Cancelar vale só antes do lançamento.
+**O agendamento espera o que está em curso.** Com a trava agendada tomada, nada novo começa; o
+daemon lança o executor só quando estão livres as inscrições, os repos (pelo lock do clone e, para
+a auditoria, que roda sem ele, pelas execuções do próprio daemon), a trava de reinstalação e o
+ajudante do Windows ainda pendente de uma reinstalação feita no terminal. A vista lista o que
+aguarda. Cancelar vale só antes do lançamento.
 
 **Executor destacado, por sistema.** O `atualizacao-executar` precisa sobreviver ao reinício do
 daemon que ele mesmo provoca. No Linux sobe pelo `systemd-run --user`, fora do cgroup da unit; no
@@ -57,3 +59,8 @@ outro lugar, o erro diz que não o achou, em vez de falhar calado.
 
 **Só com o daemon como serviço.** Agendar exige serviço ativo e novidade a exibir; um `daemon
 rodar` no terminal não tem quem o religue.
+
+**Limites aceitos.** Um executor que trava sem morrer (um `uv` pendurado) segura a trava até
+alguém matar o processo; não há prazo que o derrube. Um `daemon rodar` noutra porta, com o serviço
+ativo, mostra o botão, mas quem reinicia é o serviço: a web dessa porta desiste no prazo e mostra o
+comando.

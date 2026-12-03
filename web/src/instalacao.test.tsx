@@ -17,6 +17,7 @@ import type {
 import {
   PRAZO_VOLTA_MS,
   Reacao,
+  falhaDesde,
   reacao,
   type AtualizacaoMotor,
 } from "./atualizacaoMotor";
@@ -197,6 +198,27 @@ describe("reacao", () => {
 
   it("a primeira vista não reage", () => {
     expect(reacao(undefined, vista({ instancia: "b" }))).toBe(Reacao.NENHUMA);
+  });
+});
+
+describe("falhaDesde", () => {
+  const ERRO_EM = 1000;
+
+  it.each([FaseAtualizacaoMotor.AGENDADA, FaseAtualizacaoMotor.EM_CURSO])(
+    "com a atualização %s, a primeira falha começa a contar e as seguintes não a movem",
+    (estado) => {
+      const v = vista({ estado });
+      expect(falhaDesde(null, ERRO_EM, v)).toBe(ERRO_EM);
+      expect(falhaDesde(ERRO_EM, ERRO_EM + 2000, v)).toBe(ERRO_EM);
+    },
+  );
+
+  it("sem atualização ativa a falha não conta", () => {
+    expect(falhaDesde(null, ERRO_EM, vista())).toBeNull();
+  });
+
+  it("a resposta zera a contagem", () => {
+    expect(falhaDesde(ERRO_EM, null, vista({ estado: FaseAtualizacaoMotor.EM_CURSO }))).toBeNull();
   });
 });
 

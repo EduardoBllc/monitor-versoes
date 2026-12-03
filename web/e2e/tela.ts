@@ -75,7 +75,7 @@ enum Aviso {
   PREFIXO_TESTE_OK = "✓",
   CONFIG_SALVA = "Configuração salva",
   REPO_OCUPADO = "ocupado por outra operação",
-  TRAVA_MOTOR = "atualização do monitor-versoes agendada",
+  TRAVA_MOTOR = "atualização do monitor-versoes agendada ou em curso",
   ATUALIZANDO_MOTOR = "Atualizando…",
 }
 

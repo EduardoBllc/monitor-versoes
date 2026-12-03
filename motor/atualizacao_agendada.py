@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import traceback
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -33,6 +34,9 @@ ARQUIVO_SAIDA = "saida.log"
 LINHAS_MENSAGEM = 20
 CODIFICACAO = "utf-8"
 RESULTADO_AJUDANTE_OK = "0"
+# Windows: o `os.replace` falha enquanto outro processo (o daemon, a cada GET) lê o resultado.
+TENTATIVAS_SUBSTITUIR = 5
+ESPERA_SUBSTITUIR_S = 0.05
 # ponytail: diretórios padrão do instalador do uv; gravar o caminho do uv na unit se aparecer outro
 DIRETORIOS_UV = (
     Path("~/.local/bin"),
@@ -74,7 +78,14 @@ def gravar_resultado(r: Resultado) -> None:
     try:
         with os.fdopen(fd, "w", encoding=CODIFICACAO) as f:
             json.dump(asdict(r), f, default=datetime.isoformat)
-        os.replace(temporario, pasta / ARQUIVO_RESULTADO)
+        for tentativa in range(1, TENTATIVAS_SUBSTITUIR + 1):
+            try:
+                os.replace(temporario, pasta / ARQUIVO_RESULTADO)
+                break
+            except PermissionError:
+                if tentativa == TENTATIVAS_SUBSTITUIR:
+                    raise
+                time.sleep(ESPERA_SUBSTITUIR_S)
     except BaseException:
         Path(temporario).unlink(missing_ok=True)
         raise
@@ -155,6 +166,20 @@ def _atualizar_tudo() -> bool:
     return cli_instalacao._atualizar(reg, origens, nomes, pedido=False, agendada=True)
 
 
+def _desfecho() -> EstadoAtualizacao:
+    try:
+        reinstalou = _atualizar_tudo()
+    except SystemExit as e:
+        if e.code not in (CodigoSaida.OK, None):
+            raise
+        reinstalou = True
+    if not reinstalou:
+        return EstadoAtualizacao.NADA_A_REINSTALAR
+    if cli_instalacao._reinstala_pelo_ajudante():
+        return EstadoAtualizacao.ENTREGUE
+    return EstadoAtualizacao.SUCESSO
+
+
 def executar(id: str) -> None:
     pasta = pasta_atualizacao()
     pasta.mkdir(parents=True, exist_ok=True)
@@ -175,14 +200,13 @@ def executar(id: str) -> None:
 
         gravar(EstadoAtualizacao.EM_CURSO)
         # Todo desfecho se grava com o lock ainda tomado: lock livre com
-        # `em_curso` gravado é, para o daemon, executor que morreu.
+        # `em_curso` gravado é, para o daemon, executor que morreu. Gravar o
+        # desfecho também fica no `try`: se falhar, tenta-se ao menos a falha.
         try:
-            reinstalou = _atualizar_tudo()
-        except SystemExit as e:
-            if e.code not in (CodigoSaida.OK, None):
-                gravar(EstadoAtualizacao.FALHA)
-                raise
-            reinstalou = True
+            gravar(_desfecho())
+        except SystemExit:
+            gravar(EstadoAtualizacao.FALHA)
+            raise
         except BaseException as e:
             if isinstance(e, MotorError):
                 print(f"ERROR: {formatar_com_notas(e)}", file=sys.stderr)
@@ -193,9 +217,3 @@ def executar(id: str) -> None:
                 # Já está no log e no resultado; o `main()` o repetiria.
                 sys.exit(CodigoSaida.ERRO)
             raise
-        if not reinstalou:
-            gravar(EstadoAtualizacao.NADA_A_REINSTALAR)
-        elif cli_instalacao._reinstala_pelo_ajudante():
-            gravar(EstadoAtualizacao.ENTREGUE)
-        else:
-            gravar(EstadoAtualizacao.SUCESSO)

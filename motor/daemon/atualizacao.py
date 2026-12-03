@@ -182,11 +182,14 @@ class Agendamento:
         situacao: Callable[[], servico.EstadoServico] = estado_do_servico,
         notificador: Notificador | None = None,
         relogio: Callable[[], float] = time.monotonic,
+        # Os repos com operação da web rodando: a verificação com auditoria não toma lock.
+        executando: Callable[[], list[str]] = list,
     ) -> None:
         self._lancar = lancar
         self._situacao = situacao
         self._notificador = notificador or montar_notificador()
         self._relogio = relogio
+        self._executando = executando
         self._lock = threading.Lock()
         self.rodada = threading.Lock()
         self._fase = FaseAtualizacao.NENHUMA
@@ -202,6 +205,11 @@ class Agendamento:
         )
 
     def agendar(self) -> None:
+        # O agendamento que já existe vale mesmo que não desse mais para agendar.
+        # `pode_agendar` fica fora do lock: consulta o gerenciador de serviços.
+        with self._lock:
+            if self._fase is not FaseAtualizacao.NENHUMA:
+                return
         if not self.pode_agendar():
             raise ErroDeEntrada(MENSAGEM_NAO_PODE)
         with self._lock:
@@ -230,7 +238,7 @@ class Agendamento:
             with self._lock:
                 if self._fase is not FaseAtualizacao.AGENDADA:
                     return
-                self._aguardando = _ocupados(repos)
+                self._aguardando = _ocupados(repos, self._executando())
                 if self._aguardando:
                     return
                 assert self._id is not None
@@ -287,7 +295,21 @@ class Agendamento:
     def _conferir(self) -> None:
         if self._fase is FaseAtualizacao.EM_CURSO:
             self._acompanhar()
+        else:
+            self._conferir_orfao()
         self._notificar()
+
+    def _conferir_orfao(self) -> None:
+        """`em_curso` sem executor deste agendamento: o de antes do reinício deste daemon.
+
+        Lido depois de ver o lock livre, como em `_acompanhar`: se ainda diz
+        `em_curso`, o executor morreu sem gravar o desfecho.
+        """
+        if ocupado(caminho_trava_reinstalacao()):
+            return
+        r = ler_resultado()
+        if r is not None and r.estado is EstadoAtualizacao.EM_CURSO:
+            self._falhar(MENSAGEM_SEM_RESULTADO, id=r.id, inicio=r.inicio)
 
     def _acompanhar(self) -> None:
         # Uma leitura antes e outra depois de conferir o lock: o executor grava
@@ -296,10 +318,17 @@ class Agendamento:
         antes = ler_resultado()
         livre = not ocupado(caminho_trava_reinstalacao())
         r = ler_resultado()
-        if r is None and (pasta_atualizacao() / ARQUIVO_RESULTADO).exists():
-            return  # leitura que cruzou com um `os.replace` (Windows): fica para a próxima
+        prazo_inicio = self._passou(self._lancado_em, PRAZO_INICIO_EXECUTOR_S)
+        if (
+            r is None
+            and (pasta_atualizacao() / ARQUIVO_RESULTADO).exists()
+            and not prazo_inicio
+        ):
+            # Leitura que cruzou com um `os.replace` (Windows): fica para a
+            # próxima. Passado o prazo, ilegível conta como ausente.
+            return
         if r is None or r.id != self._id:
-            if not (livre and self._passou(self._lancado_em, PRAZO_INICIO_EXECUTOR_S)):
+            if not (livre and prazo_inicio):
                 return
             r = self._falhar(MENSAGEM_NAO_INICIOU, cauda=False)
         elif r.estado is EstadoAtualizacao.EM_CURSO:
@@ -337,16 +366,20 @@ class Agendamento:
         gravar_resultado(replace(r, notificado=True))
 
     def _falhar(
-        self, motivo: str, *, inicio: datetime | None = None, cauda: bool = True
+        self,
+        motivo: str,
+        *,
+        id: str | None = None,
+        inicio: datetime | None = None,
+        cauda: bool = True,
     ) -> Resultado:
-        assert self._id is not None
+        id = id or self._id
+        assert id is not None
         agora = datetime.now(UTC)
         mensagem = motivo
         if cauda and (saida := _cauda(pasta_atualizacao() / ARQUIVO_SAIDA)):
             mensagem = f"{saida}\n{motivo}"
-        r = Resultado(
-            self._id, EstadoAtualizacao.FALHA, mensagem, inicio or agora, agora
-        )
+        r = Resultado(id, EstadoAtualizacao.FALHA, mensagem, inicio or agora, agora)
         gravar_resultado(r)
         return r
 
@@ -363,12 +396,13 @@ class Agendamento:
         self._entregue_em = None
 
 
-def _ocupados(repos: list[RepoOption]) -> list[str]:
+def _ocupados(repos: list[RepoOption], executando: list[str]) -> list[str]:
     nomes = [
         r.nome
         for r in repos
         if r.caminho is not None and ocupado(caminho_trava(r.caminho))
     ]
+    nomes += [n for n in executando if n not in nomes]
     if ocupado(caminho_trava_inscricoes()):
         nomes.append(NOME_TRAVA_INSCRICOES)
     if ocupado(caminho_trava_reinstalacao()) or _ajudante_pendente():

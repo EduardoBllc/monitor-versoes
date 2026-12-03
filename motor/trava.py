@@ -1,9 +1,11 @@
-"""Lock por clone, entre processos do motor (decisão 032).
+"""Locks entre processos do motor: o de cada clone (decisão 032) e os globais da atualização (047).
 
 Lock não bloqueante num arquivo fora do clone: `flock` no Linux/macOS,
 `msvcrt.locking` no Windows. O lock é do descritor aberto, então morre com o
 processo — inclusive por `kill -9` — e o arquivo que sobra não trava nada.
-Ninguém espera: quem encontra o lock ocupado recebe `RepoOcupado` na hora.
+Quem pede o lock de um clone não espera: encontrando-o ocupado, recebe
+`RepoOcupado` na hora. Só os donos das travas globais (`tomar_dono`) insistem
+por um instante, para não perder a vez para quem apenas confere (`ocupado`).
 """
 
 from __future__ import annotations
@@ -123,7 +125,12 @@ def exigir_sem_atualizacao() -> None:
 
 
 def ocupado(arquivo: Path) -> bool:
-    """`True` se alguém segura o lock de `arquivo`; não toma nem deixa rastro."""
+    """`True` se alguém segura o lock de `arquivo`, sem ficar com ele.
+
+    Cria o arquivo se faltar. No POSIX toma o lock compartilhado, que não exclui
+    outras conferências; no Windows, onde só há exclusivo, toma-o por um instante
+    e o solta, e por isso pode fazer um dono esperar (ver `tomar_dono`).
+    """
     try:
         arquivo.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(arquivo, os.O_RDWR | os.O_CREAT, 0o644)

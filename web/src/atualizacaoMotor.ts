@@ -4,15 +4,15 @@ import { Metodo, api } from "./api/cliente";
 import { FaseAtualizacaoMotor } from "./api/enums";
 import type { VistaAtualizacao } from "./api/tipos";
 import { notificarErro } from "./componentes/notificar";
+import { CHAVE_INSTALACAO } from "./instalacao";
 
 // Sem daemon reiniciado respondendo nesse prazo, a web desiste e mostra o comando.
 export const PRAZO_VOLTA_MS = 5 * 60 * 1000;
 const INTERVALO_ATIVA_MS = 2000;
 const INTERVALO_OCIOSA_MS = 30_000;
-export const TRAVA_MOTOR = "atualização do monitor-versoes agendada";
+export const TRAVA_MOTOR = "atualização do monitor-versoes agendada ou em curso";
 
 const CHAVE_ATUALIZACAO_MOTOR = ["atualizacao-motor"];
-const CHAVE_INSTALACAO = ["instalacao"];
 const ROTA = "/api/atualizacao";
 
 // Sem intervalo: quem consulta de tempos em tempos é o cabeçalho (`useAtualizacaoMotor`).
@@ -46,9 +46,23 @@ export function reacao(
   return Reacao.NENHUMA;
 }
 
+/**
+ * Desde quando o daemon não responde com a atualização ativa; `null` respondendo.
+ *
+ * Conta também a agendada: o daemon pode reiniciar antes de a web ver o `em_curso`.
+ */
+export function falhaDesde(
+  antes: number | null,
+  erroEm: number | null,
+  vista: VistaAtualizacao | undefined,
+): number | null {
+  if (erroEm === null) return null;
+  return ativa(vista) ? (antes ?? erroEm) : antes;
+}
+
 export interface AtualizacaoMotor {
   vista: VistaAtualizacao | undefined;
-  // Instante da primeira falha de rede com a atualização em curso; `null` respondendo.
+  // Instante da primeira falha de rede com a atualização ativa; `null` respondendo.
   falhaDesde: number | null;
   agendar: () => void;
   cancelar: () => void;
@@ -76,18 +90,14 @@ export function useAtualizacaoMotor(): AtualizacaoMotor {
   }, [vista, cliente]);
 
   // Com retry desligado, cada consulta que falha muda o `errorUpdatedAt` e redesenha o aviso.
-  const [falhaDesde, setFalhaDesde] = useState<number | null>(null);
-  const emCurso = vista?.estado === FaseAtualizacaoMotor.EM_CURSO;
-  const { isError, errorUpdatedAt } = consulta;
-  useEffect(() => {
-    if (!isError) setFalhaDesde(null);
-    else if (emCurso) setFalhaDesde((f) => f ?? errorUpdatedAt);
-  }, [isError, errorUpdatedAt, emCurso]);
+  const [desde, setDesde] = useState<number | null>(null);
+  const erroEm = consulta.isError ? consulta.errorUpdatedAt : null;
+  useEffect(() => setDesde((f) => falhaDesde(f, erroEm, vista)), [erroEm, vista]);
 
   const reler = () => cliente.invalidateQueries({ queryKey: CHAVE_ATUALIZACAO_MOTOR });
   return {
     vista,
-    falhaDesde,
+    falhaDesde: desde,
     agendar: () => api(Metodo.POST, ROTA).catch(notificarErro).finally(reler),
     cancelar: () => api(Metodo.DELETE, ROTA).catch(notificarErro).finally(reler),
     dispensar: () =>
