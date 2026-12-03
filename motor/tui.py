@@ -70,6 +70,7 @@ from motor.operacoes import (
 )
 from motor.progresso import Progresso, SlotProgresso
 from motor.services.versionamento import Versionamento
+from motor.trava import exigir_sem_atualizacao
 from motor.tui_config import ConfigModal
 
 
@@ -1277,8 +1278,12 @@ class MotorTUI(App[None]):
         """
         try:
             # A auditoria não toca worktree, checkpoint nem GC: roda com o repo
-            # ocupado (decisão 032).
-            trava = _travado(repo) if confirmar or not auditar else _sem_trava()
+            # ocupado (decisão 032), mas não com a atualização pendente (047).
+            if confirmar or not auditar:
+                trava = _travado(repo)
+            else:
+                exigir_sem_atualizacao()
+                trava = _sem_trava()
             with trava:
                 if confirmar and self._previa is not None:
                     status = self._previa(repo, versao.numero)
