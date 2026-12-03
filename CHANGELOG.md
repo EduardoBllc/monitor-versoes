@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/EduardoBllc/monitor-versoes/compare/v0.9.0...v0.9.1) (2026-12-03)
+
+
+### Correções
+
+* **ci:** uv.lock no PR de release recém-criado ([#264](https://github.com/EduardoBllc/monitor-versoes/issues/264)) ([80bd0c2](https://github.com/EduardoBllc/monitor-versoes/commit/80bd0c2225e2037692cea91a6cd0337a7541a6b4))
+
 ## [0.9.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.8.0...v0.9.0) (2026-12-03)
 
 
