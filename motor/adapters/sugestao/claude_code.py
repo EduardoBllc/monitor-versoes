@@ -66,6 +66,26 @@ ARGS_ISOLAMENTO = (
     "--no-session-persistence",
 )
 STATUS_LIMITE = HTTPStatus.TOO_MANY_REQUESTS
+# Sem `api_error_status`, o tipo em `api_error` decide. Os dois campos são internos do
+# Claude Code (`@internal` no esquema dele) e podem mudar entre versões; tipo
+# desconhecido cai em resposta inválida.
+ERROS_DE_CREDENCIAL = frozenset(
+    {
+        "no_credential",
+        "token_revoked",
+        "stored_login_refused",
+        "oauth_refresh_store_refused",
+    }
+)
+ERROS_DE_REDE = frozenset(
+    {
+        "connection_failed",
+        "request_timeout",
+        "no_response",
+        "stream_idle_timeout",
+        "usage_limit_reached",
+    }
+)
 FIM_STDERR = 500
 
 
@@ -90,6 +110,11 @@ def _erro_da_api(saida: Mapping[str, object]) -> Exception:
     status = saida.get("api_error_status")
     motivo = f"Claude Code: {saida.get('result')}"
     if not isinstance(status, int) or isinstance(status, bool):
+        tipo = saida.get("api_error")
+        if tipo in ERROS_DE_CREDENCIAL:
+            return ErroDeEntrada(motivo)
+        if tipo in ERROS_DE_REDE:
+            return BackendIndisponivel(motivo)
         return RespostaInvalida(motivo)
     if status == STATUS_LIMITE or status >= HTTPStatus.INTERNAL_SERVER_ERROR:
         return BackendIndisponivel(f"{motivo} ({status})")
@@ -153,6 +178,7 @@ class ProvedorClaudeCode:
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
+                    errors="replace",
                     timeout=TIMEOUT_S,
                     cwd=pasta,
                     env=env,

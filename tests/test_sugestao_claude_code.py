@@ -69,7 +69,10 @@ with open(os.path.join(d, "registro.json"), "w", encoding="utf-8") as f:
 with open(os.path.join(d, "resposta.json"), encoding="utf-8") as f:
     r = json.load(f)
 time.sleep(r.get("dorme", 0))
-sys.stdout.write(r["saida"])
+if "bytes" in r:
+    sys.stdout.buffer.write(bytes.fromhex(r["bytes"]))
+else:
+    sys.stdout.write(r["saida"])
 sys.exit(r.get("rc", 0))
 """
 
@@ -81,9 +84,13 @@ class ClaudeFalso:
         self.dados = dados
 
     def responder(self, saida: object, rc: int = 0, dorme: float = 0) -> None:
-        texto = saida if isinstance(saida, str) else json.dumps(saida)
+        if isinstance(saida, bytes):
+            resposta: dict[str, object] = {"bytes": saida.hex()}
+        else:
+            texto = saida if isinstance(saida, str) else json.dumps(saida)
+            resposta = {"saida": texto}
         (self.dados / "resposta.json").write_text(
-            json.dumps({"saida": texto, "rc": rc, "dorme": dorme}), encoding="utf-8"
+            json.dumps({**resposta, "rc": rc, "dorme": dorme}), encoding="utf-8"
         )
 
     def registro(self) -> dict[str, object]:
@@ -210,8 +217,13 @@ def test_sem_claude_erro_de_entrada_sem_rodar(ambiente):
         assert ".local" in str(erro.value)
 
 
-def _erro_da_api(status: int | None) -> dict[str, object]:
-    return {"is_error": True, "api_error_status": status, "result": "falhou"}
+def _erro_da_api(status: int | None, tipo: str | None = None) -> dict[str, object]:
+    return {
+        "is_error": True,
+        "api_error_status": status,
+        "api_error": tipo,
+        "result": "falhou",
+    }
 
 
 @pytest.mark.parametrize(
@@ -221,6 +233,13 @@ def _erro_da_api(status: int | None) -> dict[str, object]:
         (_erro_da_api(STATUS_SOBRECARGA), 1, BackendIndisponivel),
         (_erro_da_api(HTTPStatus.UNAUTHORIZED), 1, ErroDeEntrada),
         (_erro_da_api(None), 1, RespostaInvalida),
+        # Sem status: o tipo do `api_error` decide (saída real sem login: no_credential).
+        (_erro_da_api(None, "no_credential"), 1, ErroDeEntrada),
+        (_erro_da_api(None, "token_revoked"), 1, ErroDeEntrada),
+        (_erro_da_api(None, "connection_failed"), 1, BackendIndisponivel),
+        (_erro_da_api(None, "request_timeout"), 1, BackendIndisponivel),
+        (_erro_da_api(None, "usage_limit_reached"), 1, BackendIndisponivel),
+        (b"\xff\xfe n\xe3o utf-8", 1, RespostaInvalida),
         ("não é json", 1, RespostaInvalida),
         ({"is_error": False, "result": "{}"}, 0, RespostaInvalida),
         (
