@@ -53,6 +53,7 @@ SIM = "sim"
 ROTULO_RODANDO = "rodando"
 ROTULO_NO_TERMINAL = "rodando no terminal"
 ROTULO_PARADO = "parado"
+ENDERECO_PADRAO = f"http://127.0.0.1:{PORTA_PADRAO}/"
 INATIVO_SYSTEMD = "inactive"
 DESABILITADO_SYSTEMD = "disabled"
 
@@ -307,25 +308,36 @@ def test_iniciar_e_parar_recusam_daemon_no_terminal(maquina, caplog, acao) -> No
 
 
 @pytest.mark.parametrize(
-    ("ativo", "responde", "rotulo"),
+    ("ativo", "responde", "rotulo", "endereco"),
     [
-        (True, False, ROTULO_RODANDO),
-        (False, True, ROTULO_NO_TERMINAL),
-        (False, False, ROTULO_PARADO),
+        (True, False, ROTULO_RODANDO, [f"endereço: {ENDERECO_PADRAO}"]),
+        (False, True, ROTULO_NO_TERMINAL, [f"endereço: {ENDERECO_PADRAO}"]),
+        (False, False, ROTULO_PARADO, []),
     ],
 )
-def test_estado_mostra_rodando_login_nunca_e_log(
-    maquina, capsys, ativo, responde, rotulo
+def test_estado_mostra_rodando_endereco_login_nunca_e_log(
+    maquina, capsys, ativo, responde, rotulo, endereco
 ) -> None:
     gravar_nunca_iniciar_login(True)
     maquina(ativo=ativo, login=True, responde=responde)
     _daemon(AcaoDaemon.ESTADO)
     assert capsys.readouterr().out.splitlines() == [
         f"daemon: {rotulo}",
+        *endereco,
         f"iniciar no login: {SIM}",
         f"nunca iniciar no login: {SIM}",
         f"log: {VER_LOG_LINUX}",
     ]
+
+
+def test_estado_mostra_endereco_na_porta_salva(maquina, capsys) -> None:
+    gravar_porta_daemon(PORTA_SALVA)
+    m = maquina(responde=True)
+    _daemon(AcaoDaemon.ESTADO)
+    assert m.porta.sondadas == [PORTA_SALVA]
+    assert f"endereço: http://127.0.0.1:{PORTA_SALVA}/" in (
+        capsys.readouterr().out.splitlines()
+    )
 
 
 def _unit_antiga(home: Path) -> Path:

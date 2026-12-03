@@ -212,8 +212,11 @@ def _reiniciar(args: argparse.Namespace, alvo: _Alvo) -> None:
 
 
 def _estado(alvo: _Alvo) -> None:
-    situacao = _situacao(alvo, porta_daemon())
+    porta = porta_daemon()
+    situacao = _situacao(alvo, porta)
     print(f"daemon: {_ROTULO_ESTADO[situacao.estado]}")
+    if situacao.estado is not EstadoServico.PARADO:
+        print(f"endereço: {servico.endereco_web(porta)}")
     print(f"iniciar no login: {_SIM_NAO[situacao.login]}")
     print(f"nunca iniciar no login: {_SIM_NAO[nunca_iniciar_login()]}")
     print(f"log: {_ver_log(alvo)}")
