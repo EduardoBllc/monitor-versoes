@@ -447,6 +447,9 @@ class FakeGit:
 
     def avancar_para_remota(self, branch: str, /) -> None:
         if branch in self.remote_refs:
+            if self._conflicted:
+                # Espelha o git: `merge --ff-only` recusa arquivo não mesclado.
+                raise MotorError(f"merge --ff-only em {branch} com conflito aberto")
             self.pulled.append(branch)
 
     def fetch(self, remote: str, /) -> None:

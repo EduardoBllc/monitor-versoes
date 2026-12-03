@@ -394,7 +394,10 @@ def preparar_worktree(deps: Deps, versao: str) -> None:
     with cronometrar(Etapa.WORKTREE):
         branch = deps.versionamento().branch(versao)
         deps.git.use_worktree(branch)
-        deps.git.avancar_para_remota(branch)
+        # Pick aberto é o checkpoint (docs/decisoes/013-conflito-e-checkpoint.md):
+        # a worktree não se mexe até o continuar ou o abortar.
+        if not deps.git.pending_cherry_pick()[1]:
+            deps.git.avancar_para_remota(branch)
 
 
 def descartar_worktrees(deps: Deps, versao: str) -> None:

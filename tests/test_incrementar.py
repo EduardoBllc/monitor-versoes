@@ -235,6 +235,28 @@ def test_atualizar_para_em_conflito():
     )
 
 
+def test_atualizar_com_pick_aberto_devolve_o_bloqueio_dele():
+    """O pick aberto sobrevive ao processo que o abriu (o daemon reinicia e esquece
+    a pendência): a prévia e o atualizar seguintes não podem quebrar no avanço da
+    branch, e o atualizar devolve o mesmo bloqueio, sem aplicar nada."""
+    g = _git()
+    g.remote_refs["13.7.0"] = "m0"
+    g.conflict_on["a0"] = True
+    deps = _deps(g, _estado(), ["255514", "255515"], DOIS)
+    atualizar(deps, "13.7.0")
+    tip = g.branches["13.7.0"]
+
+    previa_atualizacao(deps, "13.7.0")
+    resultado = atualizar(deps, "13.7.0")
+
+    assert (resultado.status, resultado.blocked_commit) == (
+        AtualizarStatus.BLOCKED,
+        "a0",
+    )
+    assert resultado.arquivos_conflito == g.conflicted_paths()
+    assert g.branches["13.7.0"] == tip, "nada pode entrar com o pick aberto"
+
+
 CULPADO_AUSENTE = CommitRef(hash_origem="c900", msg="feat: ch257056 cria o arquivo")
 
 
