@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.7.0...v0.8.0) (2026-12-03)
+
+
+### Novidades
+
+* daemon estado mostra o endereço da interface web ([#257](https://github.com/EduardoBllc/monitor-versoes/issues/257)) ([f563f3a](https://github.com/EduardoBllc/monitor-versoes/commit/f563f3aec0e436348bbe044534cbafd0b11f17b6))
+
 ## [0.7.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
