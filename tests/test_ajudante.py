@@ -7,6 +7,7 @@ import subprocess
 import sys
 import venv
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 
@@ -34,7 +35,7 @@ from motor.ajudante import (
     pasta_reinstalacao,
 )
 from motor.cli_instalacao import COMANDO_POS_REINSTALAR
-from motor.errors import CodigoSaida, ErroDeEntrada
+from motor.errors import CodigoSaida, ErroDeEntrada, MotorError
 from motor.inscricoes import NOME_TRAVA_INSCRICOES
 from motor.instalacao import (
     PACOTE_MOTOR,
@@ -45,7 +46,14 @@ from motor.instalacao import (
     registro_de_json,
 )
 from motor.servico import NOME_TAREFA_PROCESSO, NOME_TAREFA_SERVE
-from motor.trava import caminho_trava_inscricoes, travar_arquivo
+from motor.trava import (
+    BYTE_TRAVADO_WINDOWS,
+    NOME_TRAVA_REINSTALACAO,
+    caminho_trava_inscricoes,
+    caminho_trava_reinstalacao,
+    tomar_dono,
+    travar_arquivo,
+)
 from tests.plataforma import PLATAFORMA_WINDOWS
 from tests.tarefas_falsas import EstadoTarefa, com_tarefas
 
@@ -82,9 +90,13 @@ PASTA_MODULOS = "modulos"
 class Disparo:
     def __init__(self) -> None:
         self.linhas: list[list[str]] = []
+        self.opcoes: list[tuple[IO[Any] | None, bool]] = []
 
-    def __call__(self, cmd: list[str]) -> int:
+    def __call__(
+        self, cmd: list[str], saida: IO[Any] | None, exigir_breakaway: bool
+    ) -> int:
         self.linhas.append(cmd)
+        self.opcoes.append((saida, exigir_breakaway))
         return PID_AJUDANTE
 
 
@@ -94,7 +106,7 @@ def test_entregar_recusa_com_inscricao_em_andamento() -> None:
         travar_arquivo(NOME_TRAVA_INSCRICOES, caminho_trava_inscricoes()),
         pytest.raises(ErroDeEntrada),
     ):
-        entregar(ANTES, CMD, disparo)
+        entregar(ANTES, CMD, disparar=disparo)
     assert disparo.linhas == []
     assert not pasta_reinstalacao().exists()
 
@@ -130,7 +142,7 @@ def test_entregar_grava_o_estado_e_dispara(
     monkeypatch.setenv(VAR_ESTADO, str(estado))
     disparo = Disparo()
 
-    entregar(ANTES, CMD, disparo)
+    entregar(ANTES, CMD, disparar=disparo)
 
     assert not (pasta / ARQUIVO_RESULTADO).exists()
     assert registro_de_json((pasta / ARQUIVO_ANTES).read_text()) == ANTES
@@ -157,8 +169,13 @@ def test_entregar_grava_o_estado_e_dispara(
             f"{os.getpid()},{os.getppid()}",
             ArgPowershell.PRAZO_PROCESSOS,
             str(PRAZO_PROCESSOS_S),
+            ArgPowershell.TRAVA,
+            str(caminho_trava_reinstalacao()),
+            ArgPowershell.BYTE_TRAVA,
+            str(BYTE_TRAVADO_WINDOWS),
         ]
     ]
+    assert disparo.opcoes == [(None, False)]
     assert estado.read_text() == str(PID_AJUDANTE)
 
 
@@ -236,6 +253,10 @@ def _rodar(
             pids,
             ArgPowershell.PRAZO_PROCESSOS,
             str(prazo_s),
+            ArgPowershell.TRAVA,
+            str(caminho_trava_reinstalacao()),
+            ArgPowershell.BYTE_TRAVA,
+            str(BYTE_TRAVADO_WINDOWS),
         ],
         capture_output=True,
         encoding=CODIFICACAO,
@@ -350,3 +371,36 @@ def test_ajudante_desiste_com_processo_vivo_do_ambiente(tmp_path: Path) -> None:
     assert str(vivo.pid) in saida.stdout
     assert linhas[-2:] == [ATIVAR, _schtasks(AcaoSchtasks.RUN)]
     assert (pasta / ARQUIVO_RESULTADO).read_text().strip() == RESULTADO_FALHA
+
+
+@so_windows
+def test_ajudante_com_a_reinstalacao_travada_nao_toca_em_nada(tmp_path: Path) -> None:
+    with tomar_dono(NOME_TRAVA_REINSTALACAO, caminho_trava_reinstalacao()):
+        saida, linhas, pasta = _rodar(tmp_path, pids=str(_pid_encerrado()))
+
+    assert linhas == [], saida
+    assert (pasta / ARQUIVO_RESULTADO).read_text().strip() == RESULTADO_FALHA
+
+
+@so_windows
+@pytest.mark.parametrize("exigir_breakaway", [True, False])
+def test_disparar_em_job_que_nao_deixa_sair(
+    monkeypatch: pytest.MonkeyPatch, exigir_breakaway: bool
+) -> None:
+    # A constante do breakaway só existe no Windows, e o mypy confere fora dele:
+    # o job recusa a primeira tentativa, que é a com breakaway.
+    tentativas: list[int] = []
+
+    class Popen:
+        def __init__(self, cmd: list[str], *, creationflags: int, **_: object) -> None:
+            tentativas.append(creationflags)
+            if len(tentativas) == 1:
+                raise PermissionError(cmd[0])
+            self.pid = PID_AJUDANTE
+
+    monkeypatch.setattr(subprocess, "Popen", Popen)
+    if exigir_breakaway:
+        with pytest.raises(MotorError):
+            ajudante._disparar(CMD, None, exigir_breakaway)
+    else:
+        assert ajudante._disparar(CMD, None, exigir_breakaway) == PID_AJUDANTE

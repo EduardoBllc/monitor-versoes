@@ -8,6 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from dataclasses import replace
 from enum import StrEnum
 from itertools import groupby
@@ -19,11 +20,13 @@ from motor.agendador import Sistema
 from motor.cli_daemon import COMANDO_DAEMON, AcaoDaemon
 from motor.config import diretorio_cache
 from motor.errors import (
+    AtualizacaoPendente,
     BackendIndisponivel,
     CodigoSaida,
     ErroDeEntrada,
     MotorError,
     OrigemRecusada,
+    RepoOcupado,
 )
 from motor.instalacao import (
     PACOTE_MOTOR,
@@ -55,6 +58,14 @@ from motor.novidades import (
     novidades_para_exibir,
     ref_mais_nova,
     rodar_git,
+)
+from motor.trava import (
+    NOME_TRAVA_REINSTALACAO,
+    Trava,
+    caminho_trava_agendada,
+    caminho_trava_reinstalacao,
+    ocupado,
+    tomar_dono,
 )
 
 COMANDO_PLUGIN = "plugin"
@@ -200,9 +211,31 @@ def _reinstala_pelo_ajudante() -> bool:
     return sys.platform == Sistema.WINDOWS
 
 
-def _reinstalar(antes: Registro, cmd: list[str]) -> None:
+def _travar_reinstalacao() -> Trava:
+    try:
+        trava = tomar_dono(NOME_TRAVA_REINSTALACAO, caminho_trava_reinstalacao())
+    except RepoOcupado:
+        raise AtualizacaoPendente() from None
+    # Depois de tomar a própria trava, como em `travar`: na ordem inversa, o
+    # daemon poderia agendar entre a conferência e o lock.
+    if ocupado(caminho_trava_agendada()):
+        trava.soltar()
+        raise AtualizacaoPendente()
+    return trava
+
+
+def _reinstalar(antes: Registro, cmd: list[str], *, agendada: bool = False) -> None:
+    # Com `agendada`, quem chama (o executor da atualização) já segura as duas travas.
+    with nullcontext() if agendada else _travar_reinstalacao():
+        _reinstalar_travado(antes, cmd, agendada)
+
+
+def _reinstalar_travado(antes: Registro, cmd: list[str], agendada: bool) -> None:
     if _reinstala_pelo_ajudante():
-        ajudante.entregar(antes, cmd)
+        # O ajudante toma o `reinstalacao.lock` quando este processo sai.
+        ajudante.entregar(
+            antes, cmd, saida=sys.stdout if agendada else None, agendada=agendada
+        )
         print("A reinstalação continua num processo à parte, neste console.")
         return
     if executar_uv(cmd) != 0:

@@ -86,6 +86,9 @@ def caminho_trava_agendada() -> Path:
     return diretorio_travas() / "atualizacao-agendada.lock"
 
 
+NOME_TRAVA_REINSTALACAO = "reinstalação"
+
+
 def caminho_trava_reinstalacao() -> Path:
     return diretorio_travas() / "reinstalacao.lock"
 
