@@ -971,7 +971,7 @@ export interface components {
          * TipoErro
          * @enum {string}
          */
-        TipoErro: "entrada" | "nao_encontrado" | "recusa" | "backend" | "resposta" | "motor" | "ocupado" | "desatualizado" | "interno";
+        TipoErro: "entrada" | "nao_encontrado" | "recusa" | "backend" | "resposta" | "motor" | "ocupado" | "atualizacao" | "desatualizado" | "interno";
         /**
          * TipoOrigem
          * @enum {string}

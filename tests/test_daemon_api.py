@@ -354,16 +354,30 @@ _ROTAS_COBERTAS = [
     _ROTAS_COBERTAS,
     ids=["verificar", "previa", "atualizar", "continuar", "abortar", "criar"],
 )
+@pytest.mark.parametrize("dono", ["repo_ocupado", "agendada", "reinstalacao"])
 def test_repo_travado_por_fora_da_409_sem_criar_execucao(
-    cliente: TestClient, url: str, corpo: dict[str, Any] | None
+    cliente: TestClient, url: str, corpo: dict[str, Any] | None, dono: str
 ) -> None:
-    from motor.trava import travar
+    from motor.trava import (
+        caminho_trava_agendada,
+        caminho_trava_reinstalacao,
+        tomar_dono,
+        travar,
+    )
 
-    with travar(REPO, CLONE):
+    segura = {
+        "repo_ocupado": lambda: travar(REPO, CLONE),
+        "agendada": lambda: tomar_dono(REPO, caminho_trava_agendada()),
+        "reinstalacao": lambda: tomar_dono(REPO, caminho_trava_reinstalacao()),
+    }[dono]
+    with segura():
         r = cliente.post(url, json=corpo)
     assert r.status_code == HTTPStatus.CONFLICT
-    assert r.json()["tipo"] == TipoErro.OCUPADO
-    assert f"pid {os.getpid()}" in r.json()["mensagem"]
+    if dono == "repo_ocupado":
+        assert r.json()["tipo"] == TipoErro.OCUPADO
+        assert f"pid {os.getpid()}" in r.json()["mensagem"]
+    else:
+        assert r.json()["tipo"] == TipoErro.ATUALIZACAO
     assert cliente.get(f"/api/repos/{REPO}/execucao").json() is None
 
 

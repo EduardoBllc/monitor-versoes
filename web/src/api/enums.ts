@@ -28,6 +28,7 @@ export enum TipoErro {
   RESPOSTA = "resposta",
   MOTOR = "motor",
   OCUPADO = "ocupado",
+  ATUALIZACAO = "atualizacao",
   DESATUALIZADO = "desatualizado",
   INTERNO = "interno",
 }

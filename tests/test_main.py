@@ -1587,6 +1587,38 @@ def test_inscricao_executar_com_config_antiga_grava_o_erro(
 # -- lock do repo (decisão 032) ---------------------------------------------
 
 
+def _repo_ocupado(nome, tmp_path):
+    from motor.trava import travar
+
+    return travar(nome, str(tmp_path / nome))
+
+
+def _agendada(nome, tmp_path):
+    from motor.trava import caminho_trava_agendada, tomar_dono
+
+    return tomar_dono(nome, caminho_trava_agendada())
+
+
+def _reinstalacao(nome, tmp_path):
+    from motor.trava import caminho_trava_reinstalacao, tomar_dono
+
+    return tomar_dono(nome, caminho_trava_reinstalacao())
+
+
+_DONOS_DO_LOCK = [_repo_ocupado, _agendada, _reinstalacao]
+_IDS_DONOS = ["repo_ocupado", "agendada", "reinstalacao"]
+_FRAGMENTO_PULADA = {
+    _repo_ocupado: "ocupado",
+    _agendada: "atualização do monitor-versoes",
+    _reinstalacao: "atualização do monitor-versoes",
+}
+_MENSAGEM_DO_DONO = {
+    _repo_ocupado: f"ocupado por outra operação (pid {os.getpid()})",
+    _agendada: "atualização do monitor-versoes agendada ou em curso",
+    _reinstalacao: "atualização do monitor-versoes agendada ou em curso",
+}
+
+
 @pytest.mark.parametrize(
     "comando",
     [
@@ -1598,17 +1630,16 @@ def test_inscricao_executar_com_config_antiga_grava_o_erro(
     ],
     ids=["atualizar", "continue", "abort", "criar", "verificar"],
 )
+@pytest.mark.parametrize("dono", _DONOS_DO_LOCK, ids=_IDS_DONOS)
 def test_operacao_coberta_com_repo_ocupado_e_recusada_antes_do_banco(
-    bordas, tmp_path, caplog, monkeypatch, comando
+    bordas, tmp_path, caplog, monkeypatch, comando, dono
 ):
-    from motor.trava import travar
-
     nome = _repo_dir(tmp_path)
     monkeypatch.setattr(cli, "abrir_sessao", lambda: pytest.fail("abriu o banco"))
-    with travar(nome, str(tmp_path / nome)), pytest.raises(SystemExit) as saida:
+    with dono(nome, tmp_path), pytest.raises(SystemExit) as saida:
         main([comando[0], "13.34.0", "--repo", nome, *comando[1:]])
     assert saida.value.code == 1
-    assert f"ocupado por outra operação (pid {os.getpid()})" in caplog.text
+    assert _MENSAGEM_DO_DONO[dono] in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -1629,23 +1660,24 @@ def test_leituras_rodam_com_repo_ocupado(bordas, tmp_path, monkeypatch, comando)
     assert despachados == [sentinela]
 
 
+@pytest.mark.parametrize("dono", _DONOS_DO_LOCK, ids=_IDS_DONOS)
 def test_inscricao_executar_com_repo_ocupado_sai_pulada_sem_notificar(
-    inscricoes_env, monkeypatch, tmp_path, capsys
+    inscricoes_env, monkeypatch, tmp_path, capsys, dono
 ):
     from motor.domain.inscricao import Desfecho
     from motor.inscricoes import carregar
-    from motor.trava import travar
 
     arquivo, notificador = inscricoes_env
     nome = _preparar_execucao(
         monkeypatch, tmp_path, lambda deps, versao: pytest.fail("executou")
     )
-    with travar(nome, str(tmp_path / nome)):
+    with dono(nome, tmp_path):
         main(["inscricao", "executar", _Inscr.VERSAO, "--repo", nome])
     ultima = carregar(arquivo)[0].ultima
     assert ultima is not None
     assert ultima.desfecho == Desfecho.PULADA
-    assert ultima.mensagem is not None and "ocupado" in ultima.mensagem
+    assert ultima.mensagem is not None
+    assert _FRAGMENTO_PULADA[dono] in ultima.mensagem
     assert notificador.enviadas == []
     capsys.readouterr()
     main(["inscricao", "listar"])
