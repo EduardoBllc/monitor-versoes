@@ -26,5 +26,4 @@ o que esta decisão evita.
 **Sem o arquivo, a reinstalação falha.** No GitHub, o arquivo vem da URL raw da ref; em pasta
 local ou `git+file://`, da árvore de trabalho. Outro host fica sem restrições, como antes. Uma ref
 do GitHub sem o arquivo, como as tags anteriores a esta decisão, faz o `uv` falhar antes de
-trocar o ambiente, e a instalação anterior continua de pé (040). Os instaladores sempre pedem a
-última tag, então isso só acontece entre o merge desta decisão e a release seguinte.
+trocar o ambiente, e a instalação anterior continua de pé (040).
