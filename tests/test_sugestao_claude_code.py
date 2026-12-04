@@ -266,11 +266,23 @@ def test_falhas_por_tipo(claude, saida, rc, esperado):
 def test_timeout_vira_indisponivel_e_limpa_a_pasta(claude, monkeypatch):
     monkeypatch.setattr(modulo, "TIMEOUT_S", 0.5)
     claude.responder({"is_error": False}, dorme=3)
+    # A pasta vem do lado do provedor: sob carga, o fake pode nem gravar o registro
+    # antes do timeout.
+    real = tempfile.TemporaryDirectory
+    pastas: list[Path] = []
+
+    def anotada(*args: object, **kwargs: object) -> tempfile.TemporaryDirectory[str]:
+        pasta: tempfile.TemporaryDirectory[str] = real(*args, **kwargs)  # type: ignore[call-overload]
+        pastas.append(Path(pasta.name))
+        return pasta
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", anotada)
 
     with pytest.raises(BackendIndisponivel):
         _provedor().propor(PEDIDO)
 
-    assert not Path(str(claude.registro()["cwd"])).exists()
+    assert len(pastas) == 1
+    assert not pastas[0].exists()
 
 
 def test_pasta_temporaria_que_falha_vira_indisponivel(claude, monkeypatch):
