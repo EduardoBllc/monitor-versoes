@@ -6,6 +6,7 @@ export enum PapelVersao {
   CONFLITO = "conflito",
   VAZIO = "vazio",
   ORFAO = "orfao",
+  SEM_ENTREGA = "sem_entrega",
 }
 
 export const VERSAO_INEXISTENTE = "9.9.9";

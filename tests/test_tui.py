@@ -17,6 +17,7 @@ from motor.domain.types import CommitRef, JulgamentoOrfao, VersionStatus
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
 from motor.engine.consultar import ChamadoConsultado
 from motor.engine.orfaos import OrfaoDaVersao
+from motor.engine.sem_entrega import ChamadoSemCommits
 from motor.errors import MotorError
 from motor.inscricoes import (
     INTERVALO_PADRAO,
@@ -39,6 +40,7 @@ from motor.tui import (
     MotorTUI,
     OrfaosModal,
     PainelProgresso,
+    SemEntregaModal,
     renderizar_chamado,
     renderizar_status,
 )
@@ -301,6 +303,9 @@ def test_run_tui_liga_os_runners_reais_e_compartilha_o_slot(monkeypatch):
         (app._criar, esperado.criar_repo),
         (app._listar_orfaos, esperado.listar_orfaos),
         (app._julgar_orfao, esperado.julgar_orfao),
+        (app._listar_sem_entrega, esperado.listar_sem_entrega),
+        (app._marcar_sem_entrega, esperado.marcar_sem_entrega),
+        (app._desmarcar_sem_entrega, esperado.desmarcar_sem_entrega),
     ]
     for obtido, previsto in ligados:
         assert isinstance(obtido, partial) and isinstance(previsto, partial)
@@ -2227,6 +2232,18 @@ def test_renderizar_chamado_separa_sem_commits_de_pendente():
     assert "PENDENTE" in _texto(com_commit)
 
 
+def test_renderizar_chamado_sem_entrega_mostra_a_marca_e_o_motivo():
+    texto = _texto(
+        renderizar_chamado(
+            ChamadoConsultado(
+                chamado="254177", estado="pendente", commits=[], sem_entrega="no 9"
+            )
+        )
+    )
+    assert "SEM ENTREGA" in texto and "SEM COMMITS" not in texto
+    assert "no 9" in texto
+
+
 def test_renderizar_chamado_mostra_o_descendente_no_topo():
     """O consultar entrega ancestral primeiro; a tela inverte. A data do autor
     contraria o grafo de proposito — e o que o rebase deixa (ch257911).
@@ -2655,6 +2672,78 @@ def test_orfaos_lista_e_julga_nos_dois_sentidos():
     assert chamadas == [
         (_REPO_PREVIA, numero, "aaaa1111", "123", "m1"),
         (_REPO_PREVIA, numero, "bbbb2222", None, "m2"),
+    ]
+
+
+def _app_sem_entrega(
+    marcados: dict[str, str], chamadas: list[tuple[str, ...]]
+) -> MotorTUI:
+    def listar(repo: RepoOption, versao: str) -> list[ChamadoSemCommits]:
+        return [ChamadoSemCommits(c, marcados.get(c)) for c in ("200", "300")]
+
+    def marcar(repo: RepoOption, versao: str, chamado: str, motivo: str) -> None:
+        chamadas.append(("marcar", versao, chamado, motivo))
+        marcados[chamado] = motivo
+
+    def desmarcar(repo: RepoOption, versao: str, chamado: str) -> None:
+        chamadas.append(("desmarcar", versao, chamado))
+        del marcados[chamado]
+
+    return MotorTUI(
+        Runners(
+            lambda: [_REPO_PREVIA],
+            lambda opcao: [_VERSAO_PREVIA],
+            _nunca_executa,
+            listar_sem_entrega=listar,
+            marcar_sem_entrega=marcar,
+            desmarcar_sem_entrega=desmarcar,
+        )
+    )
+
+
+def test_sem_entrega_marca_e_desmarca():
+    marcados: dict[str, str] = {}
+    chamadas: list[tuple[str, ...]] = []
+    numero = _VERSAO_PREVIA.numero
+
+    def textos(app) -> list[str]:
+        lista = app.screen.query_one("#sem-entrega-lista", OptionList)
+        return [
+            _texto(lista.get_option_at_index(i).prompt).strip()
+            for i in range(lista.option_count)
+        ]
+
+    async def apertar(app, pilot, indice: int, botao: str, motivo: str = ""):
+        modal = app.screen
+        modal.query_one("#sem-entrega-lista", OptionList).highlighted = indice
+        modal.query_one("#sem-entrega-motivo", Input).value = motivo
+        await pilot.pause()
+        modal.query_one(botao, Button).press()
+        await pilot.pause()
+        await modal.workers.wait_for_complete()
+        await pilot.pause()
+
+    async def executar_fluxo() -> None:
+        app = _app_sem_entrega(marcados, chamadas)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await _selecionar_previa(app, pilot)
+            await pilot.press("s")
+            await pilot.pause()
+            assert isinstance(app.screen, SemEntregaModal)
+            await app.screen.workers.wait_for_complete()
+            await pilot.pause()
+            assert textos(app) == ["200 [sem commits]", "300 [sem commits]"]
+
+            await apertar(app, pilot, 1, "#sem-entrega-marcar", "no 200")
+            assert textos(app) == ["200 [sem commits]", "300 [sem entrega: no 200]"]
+
+            await apertar(app, pilot, 1, "#sem-entrega-desmarcar")
+            assert textos(app) == ["200 [sem commits]", "300 [sem commits]"]
+
+    asyncio.run(executar_fluxo())
+    assert chamadas == [
+        ("marcar", numero, "300", "no 200"),
+        ("desmarcar", numero, "300"),
     ]
 
 

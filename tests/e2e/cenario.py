@@ -44,7 +44,7 @@ ARQUIVO_VAZIO = "vazio.txt"
 CONTEUDO_THEIRS_CONFLITO = "v2\n"
 ASSUNTO_ORFAO = "ajuste sem tarefa"
 NOME_MAPA = "mapa.json"
-VERSAO_NOVA = "1.7.0"
+VERSAO_NOVA = "1.8.0"
 DATA_INICIAL = datetime.datetime(2026, 1, 5, 9, 0, tzinfo=datetime.UTC)
 
 
@@ -63,6 +63,7 @@ class PapelVersao(StrEnum):
     CONFLITO = "conflito"
     VAZIO = "vazio"
     ORFAO = "orfao"
+    SEM_ENTREGA = "sem_entrega"
 
 
 VERSOES = {
@@ -72,6 +73,7 @@ VERSOES = {
     PapelVersao.CONFLITO: "1.4.0",
     PapelVersao.VAZIO: "1.5.0",
     PapelVersao.ORFAO: "1.6.0",
+    PapelVersao.SEM_ENTREGA: "1.7.0",
 }
 CHAMADOS = {
     PapelVersao.LIBERADA: "101",
@@ -80,6 +82,8 @@ CHAMADOS = {
     PapelVersao.CONFLITO: "401",
     PapelVersao.VAZIO: "501",
     PapelVersao.ORFAO: "601",
+    # Sem commit em lugar nenhum: o chamado que se marca sem entrega.
+    PapelVersao.SEM_ENTREGA: "701",
 }
 #: Chamado de nenhuma versão que mexe na linha do conflito antes do 401.
 CHAMADO_CULPADO = "400"

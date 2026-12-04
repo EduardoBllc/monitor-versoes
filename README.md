@@ -407,6 +407,9 @@ monitor-versoes atualizar 13.35.0 --repo meu-repo --abort
 monitor-versoes reconstruir-estado 13.35.0 --repo meu-repo    # regenera o estado a partir do git
 monitor-versoes orfaos    13.35.0 --repo meu-repo             # commits sem referência de tarefa e o julgamento
 monitor-versoes julgar-orfao 13.35.0 <hash> --repo meu-repo --chamado 123 --motivo "..."  # ou --nenhum
+monitor-versoes sem-entrega 13.35.0 --repo meu-repo           # chamados sem commits e a marca de sem entrega
+monitor-versoes marcar-sem-entrega 13.35.0 123 --repo meu-repo --motivo "..."  # deixa de cobrar chamado sem commit
+monitor-versoes desmarcar-sem-entrega 13.35.0 123 --repo meu-repo
 monitor-versoes tui                                           # interface interativa
 monitor-versoes daemon iniciar                                # interface web local (ver Interface web)
 monitor-versoes inscricao adicionar 13.35.0 --repo meu-repo   # atualizar periodicamente (ver Inscrições)
@@ -600,6 +603,16 @@ núcleo o chama ao fim de cada busca.
   (o plugin `bitbucket` usa `BITBUCKET_TOKEN` e `BITBUCKET_EMAIL` do `[ambiente]`; o
   plugin `github`, o `GITHUB_TOKEN`; o plugin `gitlab`, o `GITLAB_TOKEN`); o grep
   pela referência em `origin/<principal>` fica como fallback. Sem `fonte`, só o grep.
+
+### Chamado sem commits que não teve desenvolvimento
+
+Um chamado marcado na versão sem nenhum commit deixa a versão com pendência. Quando isso é
+proposital (o chamado foi resolvido em outro, por exemplo), marque-o como **sem entrega**,
+com o motivo: pela CLI (`marcar-sem-entrega`), pela TUI (tecla `s`) ou pela web (expanda o
+chamado na página da versão e use **Ignorar**). A marca vale para o repo, em todas as
+versões em que o chamado está, e aparece com o motivo na lista de chamados. Chamado com
+commit não pode ser marcado; se ganhar commit depois, a marca deixa de valer. O veredito
+muda no próximo Verificar.
 
 ### Worktrees mantidas em disco
 

@@ -42,6 +42,7 @@ from motor.engine.atualizar import (
 )
 from motor.engine.consultar import ChamadoConsultado
 from motor.engine.orfaos import OrfaoDaVersao, linha_do_orfao
+from motor.engine.sem_entrega import ChamadoSemCommits, linha_sem_commits
 from motor.errors import ErroDeEntrada, MotorError, formatar_com_notas
 from motor.inscricoes import (
     INTERVALO_PADRAO,
@@ -57,10 +58,13 @@ from motor.novidades import linha_aviso, novidades_para_exibir
 from motor.operacoes import (
     AbortRunner,
     CriarRunner,
+    DesmarcarSemEntregaRunner,
     JulgarRunner,
+    MarcarSemEntregaRunner,
     OrfaosRunner,
     RepoOption,
     Runners,
+    SemEntregaRunner,
     UpdateRunner,
     VersionOption,
     avaliar_numero,
@@ -321,6 +325,123 @@ class OrfaosModal(ModalScreen[None]):
 
     def _liberar(self) -> None:
         self.query_one("#orfao-gravar", Button).disabled = False
+
+
+class SemEntregaModal(ModalScreen[None]):
+    """Chamados sem commits da versão, com a marca de sem entrega de cada um.
+
+    Marcar faz `git fetch` e consulta a fonte de commits, por isso roda num
+    worker de thread, como o julgamento de órfão.
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = [("escape", "dismiss", "Fechar")]
+    DEFAULT_CSS = """
+    SemEntregaModal { align: center middle; }
+    SemEntregaModal > Vertical {
+        width: 90%;
+        height: 80%;
+        padding: 1 2;
+        border: round $primary;
+        background: $surface;
+    }
+    #sem-entrega-lista { height: 1fr; }
+    #sem-entrega-form { height: auto; padding-top: 1; }
+    #sem-entrega-motivo { width: 1fr; }
+    #sem-entrega-form Button { margin-left: 1; }
+    """
+
+    def __init__(
+        self,
+        listar: SemEntregaRunner,
+        marcar: MarcarSemEntregaRunner,
+        desmarcar: DesmarcarSemEntregaRunner,
+        repo: RepoOption,
+        versao: VersionOption,
+    ) -> None:
+        super().__init__()
+        self._listar = listar
+        self._marcar = marcar
+        self._desmarcar = desmarcar
+        self._repo = repo
+        self._versao = versao
+        self._chamados: list[ChamadoSemCommits] = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical() as caixa:
+            caixa.border_title = (
+                f"Chamados sem commits de {self._repo.nome} {self._versao.numero}"
+            )
+            caixa.border_subtitle = "esc fecha"
+            yield OptionList(id="sem-entrega-lista")
+            with Horizontal(id="sem-entrega-form"):
+                yield Input(placeholder="motivo", id="sem-entrega-motivo")
+                yield Button("Marcar sem entrega", id="sem-entrega-marcar")
+                yield Button("Desmarcar", id="sem-entrega-desmarcar")
+
+    def on_mount(self) -> None:
+        self.sem_entrega_worker(None)
+
+    def on_button_pressed(self, evento: Button.Pressed) -> None:
+        alvo = self.query_one("#sem-entrega-lista", OptionList).highlighted
+        if alvo is None or alvo >= len(self._chamados):
+            self.notify("Escolha um chamado na lista.", severity="warning")
+            return
+        chamado = self._chamados[alvo].chamado
+        # A validação do motivo é do motor: a TUI só repassa.
+        motivo = (
+            self.query_one("#sem-entrega-motivo", Input).value
+            if evento.button.id == "sem-entrega-marcar"
+            else None
+        )
+        self._botoes(desabilitados=True)
+        self.sem_entrega_worker((chamado, motivo))
+
+    @work(thread=True, exclusive=True, group="sem-entrega")
+    def sem_entrega_worker(self, pedido: tuple[str, str | None] | None) -> None:
+        numero = self._versao.numero
+        try:
+            if pedido is not None:
+                chamado, motivo = pedido
+                if motivo is None:
+                    self._desmarcar(self._repo, numero, chamado)
+                else:
+                    self._marcar(self._repo, numero, chamado, motivo)
+            chamados = self._listar(self._repo, numero)
+        except Exception as erro:
+            self.app.call_from_thread(self._falha, erro)
+        else:
+            self.app.call_from_thread(self._mostrar, chamados, pedido is not None)
+        finally:
+            self.app.call_from_thread(self._botoes, desabilitados=False)
+
+    def _mostrar(self, chamados: list[ChamadoSemCommits], gravou: bool) -> None:
+        lista = self.query_one("#sem-entrega-lista", OptionList)
+        destacado = lista.highlighted
+        self._chamados = chamados
+        lista.clear_options()
+        if chamados:
+            # Text e não str: o "[sem commits]" seria lido como markup.
+            lista.add_options(Option(Text(linha_sem_commits(c))) for c in chamados)
+            if destacado is not None:
+                lista.highlighted = min(destacado, len(chamados) - 1)
+        else:
+            lista.add_option(Option("sem chamados sem commits", disabled=True))
+        if gravou:
+            self.query_one("#sem-entrega-motivo", Input).value = ""
+
+    def _falha(self, erro: Exception) -> None:
+        if isinstance(erro, MotorError):
+            self.notify(formatar_com_notas(erro), severity="error")
+            return
+        logging.error(
+            "Erro interno no sem entrega da TUI",
+            exc_info=(type(erro), erro, erro.__traceback__),
+        )
+        self.notify("Erro interno fatal", severity="error")
+
+    def _botoes(self, *, desabilitados: bool) -> None:
+        for botao in self.query("#sem-entrega-form Button").results(Button):
+            botao.disabled = desabilitados
 
 
 class AbortarModal(ModalScreen[bool]):
@@ -585,6 +706,7 @@ class MotorTUI(App[None]):
         ("c", "criar", "Nova versão"),
         ("i", "inscricoes", "Inscrições"),
         ("o", "orfaos", "Órfãos"),
+        ("s", "sem_entrega", "Sem entrega"),
         ("g", "configurar", "Config"),
     ]
     CSS = """
@@ -631,6 +753,9 @@ class MotorTUI(App[None]):
         self._criar = runners.criar_repo
         self._listar_orfaos = runners.listar_orfaos
         self._julgar_orfao = runners.julgar_orfao
+        self._listar_sem_entrega = runners.listar_sem_entrega
+        self._marcar_sem_entrega = runners.marcar_sem_entrega
+        self._desmarcar_sem_entrega = runners.desmarcar_sem_entrega
         self._versionamento_repo = runners.versionamento_repo or versionamento_do_repo
         # O do repo em que o ultimo `criar` foi aberto: ordena a lista depois.
         self._versionamento: Versionamento | None = None
@@ -1066,6 +1191,31 @@ class MotorTUI(App[None]):
             )
         )
 
+    def action_sem_entrega(self) -> None:
+        if self._repo is None or not self._repo.disponivel or self._versao is None:
+            self.notify(
+                "Selecione um repo disponível e uma versão.", severity="warning"
+            )
+            return
+        if (
+            self._listar_sem_entrega is None
+            or self._marcar_sem_entrega is None
+            or self._desmarcar_sem_entrega is None
+        ):
+            return
+        # Sem `_ocupado` para abrir, como os órfãos; ao fechar, a lista de
+        # chamados só recarrega se nada estiver rodando.
+        self.push_screen(
+            SemEntregaModal(
+                self._listar_sem_entrega,
+                self._marcar_sem_entrega,
+                self._desmarcar_sem_entrega,
+                self._repo,
+                self._versao,
+            ),
+            lambda _: None if self._ocupado else self._reconsultar(),
+        )
+
     def action_configurar(self) -> None:
         if self._ocupado:
             self.notify("há uma execução em andamento", severity="warning")
@@ -1421,6 +1571,8 @@ def rotulo_estado(chamado: ChamadoConsultado) -> tuple[str, str]:
     """
     if chamado.estado == "aplicado":
         return "aplicado", "green"
+    if chamado.sem_entrega is not None:
+        return "sem entrega", "cyan"
     if not chamado.commits:
         return "sem commits", "red"
     return "pendente", "yellow"
@@ -1434,6 +1586,10 @@ def renderizar_chamado(chamado: ChamadoConsultado) -> Group:
         (f"  ·  {quantidade} commit{'s' if quantidade != 1 else ''}", "dim"),
         (f"  ·  {rotulo.upper()}", f"bold {cor}"),
     )
+    if chamado.sem_entrega is not None:
+        return Group(
+            cabecalho, Text(f"Sem entrega: {chamado.sem_entrega}", style="dim")
+        )
     if not chamado.commits:
         return Group(cabecalho, Text("Nenhum commit registrado.", style="dim"))
 

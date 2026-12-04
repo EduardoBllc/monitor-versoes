@@ -534,6 +534,114 @@
         }
       }
     },
+    "/api/repos/{repo}/versoes/{versao}/chamados/{chamado}/sem-entrega": {
+      "post": {
+        "summary": "Marcar Sem Entrega",
+        "operationId": "marcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_post",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Versao"
+            }
+          },
+          {
+            "name": "chamado",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chamado"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoSemEntrega"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Desmarcar Sem Entrega",
+        "operationId": "desmarcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_delete",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Versao"
+            }
+          },
+          {
+            "name": "chamado",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chamado"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/{repo}/versoes/{versao}/previa": {
       "post": {
         "summary": "Previa",
@@ -1632,6 +1740,17 @@
             },
             "type": "array",
             "title": "Commits"
+          },
+          "sem_entrega": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sem Entrega"
           }
         },
         "type": "object",
@@ -2393,6 +2512,19 @@
           "versao"
         ],
         "title": "PedidoRemover"
+      },
+      "PedidoSemEntrega": {
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "title": "Motivo"
+          }
+        },
+        "type": "object",
+        "required": [
+          "motivo"
+        ],
+        "title": "PedidoSemEntrega"
       },
       "PedidoSugestoes": {
         "properties": {

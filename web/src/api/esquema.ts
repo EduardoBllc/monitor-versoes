@@ -159,6 +159,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repos/{repo}/versoes/{versao}/chamados/{chamado}/sem-entrega": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marcar Sem Entrega */
+        post: operations["marcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_post"];
+        /** Desmarcar Sem Entrega */
+        delete: operations["desmarcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos/{repo}/versoes/{versao}/previa": {
         parameters: {
             query?: never;
@@ -560,6 +578,8 @@ export interface components {
             estado: string;
             /** Commits */
             commits: components["schemas"]["CommitRef"][];
+            /** Sem Entrega */
+            sem_entrega?: string | null;
         };
         /** ChamadoIndexado */
         ChamadoIndexado: {
@@ -842,6 +862,11 @@ export interface components {
             repo: string;
             /** Versao */
             versao: string;
+        };
+        /** PedidoSemEntrega */
+        PedidoSemEntrega: {
+            /** Motivo */
+            motivo: string;
         };
         /** PedidoSugestoes */
         PedidoSugestoes: {
@@ -1424,6 +1449,72 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["JulgamentoOrfao"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    marcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo: string;
+                versao: string;
+                chamado: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoSemEntrega"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    desmarcar_sem_entrega_api_repos__repo__versoes__versao__chamados__chamado__sem_entrega_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo: string;
+                versao: string;
+                chamado: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
