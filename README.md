@@ -61,7 +61,7 @@ No Windows, veja "Windows" (o `install.ps1`). À mão, pelo `uv`, com as versõe
 ([048](docs/decisoes/048-instalacao-com-as-versoes-do-lock.md)):
 
 ```bash
-v=v0.9.1 # x-release-please-version
+v=v0.10.0 # x-release-please-version
 uv tool install -c https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/$v/restricoes.txt git+https://github.com/EduardoBllc/monitor-versoes@$v
 ```
 
@@ -71,7 +71,7 @@ O primeiro uso cria o estado e as tabelas: não há banco a subir nem migração
 Com a sugestão de resolução por IA (provedor `anthropic`, veja "Sugestão de resolução por IA"):
 
 ```bash
-v=v0.9.1 # x-release-please-version
+v=v0.10.0 # x-release-please-version
 uv tool install -c https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/$v/restricoes.txt "monitor-versoes[anthropic] @ git+https://github.com/EduardoBllc/monitor-versoes@$v"
 ```
 
