@@ -113,6 +113,7 @@ class Ambiente:
         self.erro_conflito: MotorError | None = None
         self.julgamentos: dict[str, JulgamentoOrfao] = {}
         self.erro_julgar: MotorError | None = None
+        self.sem_entrega: dict[str, str] = {}
         self.soltar_proposta = threading.Event()
         self.proposta_iniciou = threading.Event()
         self.erro_provedor: MotorError | None = None
@@ -184,6 +185,8 @@ class Ambiente:
             versionamento_repo=lambda repo: ESCALONADO_COMPOSTA(),
             listar_orfaos=self.listar_orfaos,
             julgar_orfao=self.julgar_orfao,
+            marcar_sem_entrega=self.marcar_sem_entrega,
+            desmarcar_sem_entrega=self.desmarcar_sem_entrega,
             listar_versoes=self.listar_versoes,
             verificacao_gravada=lambda repo, versao: self.gravada,
             indice_chamados=self.indice,
@@ -216,6 +219,20 @@ class Ambiente:
         j = JulgamentoOrfao(hash_, versao, chamado, motivo)
         self.julgamentos[hash_] = j
         return j
+
+    def marcar_sem_entrega(
+        self, repo: RepoOption, versao: str, chamado: str, motivo: str
+    ) -> None:
+        if self.erro_julgar is not None:
+            raise self.erro_julgar
+        self.sem_entrega[chamado] = motivo
+
+    def desmarcar_sem_entrega(
+        self, repo: RepoOption, versao: str, chamado: str
+    ) -> None:
+        if chamado not in self.sem_entrega:
+            raise NaoEncontrado(f"chamado {chamado} nao esta marcado sem entrega")
+        del self.sem_entrega[chamado]
 
 
 @pytest.fixture
@@ -1064,6 +1081,26 @@ def test_rotas_de_orfaos_no_openapi(cliente: TestClient) -> None:
     caminhos = cast(FastAPI, cliente.app).openapi()["paths"]
     assert "/api/repos/{repo}/versoes/{versao}/orfaos" in caminhos
     assert "/api/repos/{repo}/versoes/{versao}/orfaos/{hash}/julgamento" in caminhos
+
+
+_SEM_ENTREGA_URL = f"/api/repos/{REPO}/versoes/{VERSAO}/chamados/A-1/sem-entrega"
+
+
+def test_marca_e_desmarca_sem_entrega(cliente: TestClient, amb: Ambiente) -> None:
+    r = cliente.post(_SEM_ENTREGA_URL, json={"motivo": "resolvido no A-2"})
+    assert r.status_code == HTTPStatus.NO_CONTENT
+    assert amb.sem_entrega == {"A-1": "resolvido no A-2"}
+
+    assert cliente.delete(_SEM_ENTREGA_URL).status_code == HTTPStatus.NO_CONTENT
+    assert amb.sem_entrega == {}
+    assert cliente.delete(_SEM_ENTREGA_URL).status_code == HTTPStatus.NOT_FOUND
+
+
+def test_marcar_sem_entrega_recusado_da_422(cliente: TestClient, amb: Ambiente) -> None:
+    amb.erro_julgar = ErroDeEntrada("chamado A-1 tem commit")
+    r = cliente.post(_SEM_ENTREGA_URL, json={"motivo": "m"})
+    assert r.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert r.json()["mensagem"] == "chamado A-1 tem commit"
 
 
 _PLUGIN = PluginInstalado(

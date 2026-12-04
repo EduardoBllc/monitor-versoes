@@ -544,3 +544,33 @@ export async function saltarPelaPaleta(page: Page, busca: string): Promise<void>
   // Cada resultado da paleta é um botão; o índice chega por rede e o clique espera por ele.
   await paleta.getByRole("button", { name: trecho(busca) }).first().click();
 }
+
+// Sem entrega
+
+enum TextoSemEntrega {
+  IGNORAR = "Ignorar (sem entrega)",
+  DESFAZER = "Desfazer",
+  PREFIXO_MOTIVO = "Sem entrega: ",
+}
+
+export async function marcarSemEntrega(
+  page: Page,
+  chamado: string,
+  motivo: string,
+): Promise<void> {
+  await pagina(page)
+    .getByRole("textbox", { name: `Motivo para ignorar o chamado ${chamado}`, exact: true })
+    .fill(motivo);
+  await pagina(page).getByRole("button", { name: TextoSemEntrega.IGNORAR }).click();
+}
+
+export async function desmarcarSemEntrega(page: Page): Promise<void> {
+  await pagina(page).getByRole("button", { name: TextoSemEntrega.DESFAZER }).click();
+}
+
+/** A marca com o motivo, sob o chamado expandido. */
+export function motivoSemEntrega(page: Page, motivo: string): Locator {
+  return pagina(page).getByText(`${TextoSemEntrega.PREFIXO_MOTIVO}${motivo}`, {
+    exact: true,
+  });
+}

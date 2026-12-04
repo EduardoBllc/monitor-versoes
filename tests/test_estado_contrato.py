@@ -120,6 +120,14 @@ def test_listar_repos_devolve_em_ordem(estado):
         pytest.param(lambda e: e.exclusoes("outro"), id="exclusoes"),
         pytest.param(lambda e: e.sem_entrega("outro"), id="sem_entrega"),
         pytest.param(
+            lambda e: e.marcar_sem_entrega("outro", "123", "m"),
+            id="marcar_sem_entrega",
+        ),
+        pytest.param(
+            lambda e: e.desmarcar_sem_entrega("outro", "123"),
+            id="desmarcar_sem_entrega",
+        ),
+        pytest.param(
             lambda e: e.registrar_versao("outro", _base()), id="registrar_versao"
         ),
         pytest.param(
@@ -299,14 +307,45 @@ def test_atribuicoes_de_versao_sem_nada_e_lista_vazia(estado):
     assert estado.atribuicoes(REPO, "13.34.0") == []
 
 
-# -- julgamento humano (so leitura por enquanto) -------------------------------
+# -- julgamento humano ---------------------------------------------------------
 
 
 def test_exclusoes_e_sem_entrega_comecam_vazias(estado):
-    # nada no motor escreve nestas duas ainda: entram por psql. O contrato aqui e
-    # que ler um repo sem julgamento nao levanta nem inventa linha.
+    # O contrato aqui e que ler um repo sem julgamento nao levanta nem inventa
+    # linha.
     assert estado.exclusoes(REPO) == []
     assert estado.sem_entrega(REPO) == {}
+
+
+def test_marcar_sem_entrega_grava_e_rele_em_ordem(estado):
+    estado.marcar_sem_entrega(REPO, "456", "resolvido no 400")
+    estado.marcar_sem_entrega(REPO, "123", "duplicado")
+
+    assert list(estado.sem_entrega(REPO).items()) == [
+        ("123", "duplicado"),
+        ("456", "resolvido no 400"),
+    ]
+
+
+def test_marcar_sem_entrega_de_novo_substitui_o_motivo(estado):
+    estado.marcar_sem_entrega(REPO, "123", "primeiro")
+    estado.marcar_sem_entrega(REPO, "123", "segundo")
+
+    assert estado.sem_entrega(REPO) == {"123": "segundo"}
+
+
+def test_desmarcar_sem_entrega_apaga_so_o_chamado(estado):
+    estado.marcar_sem_entrega(REPO, "123", "m")
+    estado.marcar_sem_entrega(REPO, "456", "m")
+
+    estado.desmarcar_sem_entrega(REPO, "123")
+
+    assert estado.sem_entrega(REPO) == {"456": "m"}
+
+
+def test_desmarcar_sem_entrega_nao_marcado_levanta(estado):
+    with pytest.raises(NaoEncontrado):
+        estado.desmarcar_sem_entrega(REPO, "123")
 
 
 # -- cache de commits por PR ---------------------------------------------------

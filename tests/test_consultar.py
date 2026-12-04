@@ -30,6 +30,30 @@ def _estado(atribuicoes: list[Atribuicao]) -> FakeEstado:
     return estado
 
 
+def test_chamado_sem_commit_marcado_traz_o_motivo():
+    # Por repo: a marca aparece em toda versao em que o chamado esta.
+    git = FakeGit()
+    git.add_commit("a1", "", "ch9 um", datetime.datetime(2026, 1, 1))
+    estado = _estado(
+        [
+            Atribuicao(chamado="9", commits=["a1"]),
+            Atribuicao(chamado="25"),
+            Atribuicao(chamado="30"),
+        ]
+    )
+    estado.marcar_sem_entrega("r", "25", "resolvido no 9")
+    # Marca velha de chamado que depois ganhou commit nao vale.
+    estado.marcar_sem_entrega("r", "9", "antiga")
+
+    chamados = consultar(_deps(git, estado), "13.34.0")
+
+    assert {c.chamado: c.sem_entrega for c in chamados} == {
+        "9": None,
+        "25": "resolvido no 9",
+        "30": None,
+    }
+
+
 def test_ordena_pelo_commit_de_origem_mais_adiante_no_grafo():
     # O repo de estado devolve por chamado (ordem alfabetica: 100, 25, 9), que
     # nao e nem a ordem numerica nem a do grafo. A consulta reordena — e a data

@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import pytest
 
+from motor.adapters.estado.sqlite import Estado
+from motor.domain.types import Atribuicao
 from motor.engine.atualizar import AtualizarStatus
+from motor.errors import ErroDeEntrada
+from motor.montagem import abrir_sessao
 from motor.operacoes import (
     RepoOption,
     atualizar_repo,
+    marcar_sem_entrega_repo,
     orfaos_repo,
     repos_do_ambiente,
     verificar_repo,
 )
-from tests.e2e.cenario import Manifesto, PapelVersao, montar
+from tests.e2e.cenario import CHAMADO_CULPADO, Manifesto, PapelVersao, montar
 
 
 def _aplicar(manifesto: Manifesto, monkeypatch) -> Manifesto:
@@ -56,6 +61,7 @@ _ESPERADO = {
     ),
     PapelVersao.VAZIO: (False, False, {PapelVersao.VAZIO}, set()),
     PapelVersao.ORFAO: (True, False, set(), set()),
+    PapelVersao.SEM_ENTREGA: (False, False, set(), set()),
 }
 
 
@@ -94,6 +100,33 @@ def test_orfao_aparece_na_lista_da_versao(cenario):
 
     assert len(orfaos) == 1
     assert orfaos[0].julgamento is None
+
+
+def test_marcar_sem_entrega_deixa_a_versao_verde(cenario_proprio):
+    repo = _repo(cenario_proprio)
+    versao = cenario_proprio.versoes[PapelVersao.SEM_ENTREGA]
+    chamado = cenario_proprio.chamados[PapelVersao.SEM_ENTREGA]
+
+    marcar_sem_entrega_repo(repo, versao, chamado, "resolvido em outro")
+    status = verificar_repo(repo, versao, False)
+
+    assert status.verde
+    assert status.tasks_sem_commits == []
+
+
+def test_marcar_sem_entrega_recusa_chamado_com_commit_na_main(cenario_proprio):
+    # 400 não está em versão nenhuma do mapa, mas tem commit na principal: a
+    # fonte de commits real (grep) é quem recusa. Para ser "da versão", entra
+    # no snapshot à mão, sem commit — como um snapshot velho deixaria.
+    repo = _repo(cenario_proprio)
+    versao = cenario_proprio.versoes[PapelVersao.SEM_ENTREGA]
+    with abrir_sessao() as sessao:
+        Estado(sessao).substituir_atribuicoes(
+            repo.nome, versao, [Atribuicao(chamado=CHAMADO_CULPADO)]
+        )
+
+    with pytest.raises(ErroDeEntrada, match="tem commit"):
+        marcar_sem_entrega_repo(repo, versao, CHAMADO_CULPADO, "m")
 
 
 def test_repo_sem_checkout_fica_indisponivel(cenario):

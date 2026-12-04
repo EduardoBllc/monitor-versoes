@@ -444,6 +444,14 @@ class EstadoRepo(Protocol):
         """chamado -> motivo."""
         ...
 
+    def marcar_sem_entrega(self, repo: str, chamado: str, motivo: str, /) -> None:
+        """Marcar de novo substitui o motivo."""
+        ...
+
+    def desmarcar_sem_entrega(self, repo: str, chamado: str, /) -> None:
+        """NaoEncontrado se o chamado nao estiver marcado."""
+        ...
+
     def julgamentos_orfao(self, repo: str, /) -> list[JulgamentoOrfao]:
         """Julgamentos de órfão de todas as versões do repo, ordenados por
         `(versao_numero, hash_origem)`."""
