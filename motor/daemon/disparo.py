@@ -11,8 +11,10 @@ from functools import partial
 
 from fastapi import FastAPI
 
+from motor.daemon.atualizacao import Agendamento
 from motor.inscricoes import caminho_arquivo, disparar_subprocesso, rodar
 from motor.montagem import montar_notificador
+from motor.operacoes import RepoOption
 
 log = logging.getLogger(__name__)
 
@@ -20,14 +22,30 @@ INTERVALO_DISPARO_S = 60
 
 
 def laco(
-    parar: threading.Event, executar_rodada: Callable[[], None], intervalo_s: float
+    parar: threading.Event,
+    executar_rodada: Callable[[], None],
+    intervalo_s: float,
+    agendamento: Agendamento,
+    repos: Callable[[], list[RepoOption]],
 ) -> None:
-    """Roda `executar_rodada` na entrada e a cada `intervalo_s`, até `parar`."""
+    """Roda `executar_rodada` na entrada e a cada `intervalo_s`, até `parar`.
+
+    Com atualização agendada ou em curso, a rodada não dispara: as inscrições
+    seriam adiadas uma a uma pela trava. Depois de cada vez, a atualização
+    agendada começa se nada mais estiver em curso.
+    """
     while not parar.is_set():
         try:
-            executar_rodada()
+            with agendamento.rodada:
+                if not agendamento.ativo():
+                    executar_rodada()
         except Exception:
             log.exception("rodada de disparo das inscrições falhou")
+        try:
+            agendamento.conferir()
+            agendamento.talvez_iniciar(repos())
+        except Exception:
+            log.exception("conferência da atualização agendada falhou")
         parar.wait(intervalo_s)
 
 
@@ -41,14 +59,21 @@ def rodada(env: Mapping[str, str]) -> None:
     )
 
 
-def ligar_disparo(app: FastAPI, rodada: Callable[[], None]) -> None:
+def ligar_disparo(
+    app: FastAPI,
+    rodada: Callable[[], None],
+    agendamento: Agendamento,
+    repos: Callable[[], list[RepoOption]],
+) -> None:
     """Faz o app disparar as inscrições numa thread enquanto estiver de pé."""
 
     @asynccontextmanager
     async def ciclo_de_vida(_: FastAPI) -> AsyncIterator[None]:
         parar = threading.Event()
         app.state.disparo = threading.Thread(
-            target=laco, args=(parar, rodada, INTERVALO_DISPARO_S), daemon=True
+            target=laco,
+            args=(parar, rodada, INTERVALO_DISPARO_S, agendamento, repos),
+            daemon=True,
         )
         app.state.disparo.start()
         try:

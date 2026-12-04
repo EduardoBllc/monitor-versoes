@@ -2548,6 +2548,38 @@ def test_app_auditoria_roda_com_repo_ocupado():
     asyncio.run(executar_fluxo())
 
 
+def test_app_auditoria_com_atualizacao_pendente_e_recusada():
+    from motor.trava import caminho_trava_agendada, tomar_dono
+
+    auditorias: list[bool] = []
+
+    def executar(repo, numero, auditar) -> VersionStatus:
+        auditorias.append(auditar)
+        return VersionStatus(verde=True, estado_integro=True)
+
+    liberada = VersionOption(numero="14.0.0", liberada=True)
+
+    async def executar_fluxo() -> None:
+        app = MotorTUI(
+            Runners(
+                carregar_repos=lambda: [_REPO_PREVIA],
+                carregar_versoes=lambda opcao: [liberada],
+                executar=executar,
+            )
+        )
+        async with app.run_test(size=(120, 36)) as pilot:
+            await _selecionar_previa(app, pilot, liberada)
+            app.query_one("#auditar", Checkbox).value = True
+            await pilot.pause()
+            with tomar_dono(_REPO_PREVIA.nome, caminho_trava_agendada()):
+                await _clicar_e_esperar(app, pilot, "#verificar")
+                tela = _texto(app.query_one("#resultado", Static).content)
+            assert auditorias == []
+            assert "atualização do monitor-versoes agendada ou em curso" in tela
+
+    asyncio.run(executar_fluxo())
+
+
 _Julgada = tuple[RepoOption, str, str, str | None, str]
 
 

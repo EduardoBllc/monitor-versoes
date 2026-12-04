@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import shlex
 import shutil
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,6 +45,7 @@ from motor.novidades import (
     gravar_cache,
     linha_aviso,
 )
+from motor.trava import caminho_trava_agendada, caminho_trava_reinstalacao, tomar_dono
 from tests.test_agendador import MOTIVO_FALHA
 from tests.test_agendador import Registro as RegistroDeComandos
 
@@ -77,6 +78,7 @@ PLUGIN_JIRA = "monitor-versoes-jira"
 SUBDIR_JIRA = "plugins/jira"
 VERSAO_JIRA = "0.1.0"
 URL_JIRA = f"{URL_MOTOR}#subdirectory={SUBDIR_JIRA}"
+NOME_TRAVA = "outro processo"
 LINHA_JIRA = f"{PLUGIN_JIRA} @ git+{URL_MOTOR}@{{ref}}#subdirectory={SUBDIR_JIRA}"
 
 MOTOR = Requisito(PACOTE_MOTOR, git=URL_MOTOR, ref=TAG_MOTOR, extras=(EXTRA,))
@@ -373,6 +375,23 @@ def test_atualizar_motor_leva_motor_e_plugins(inst: Instalacao, capsys) -> None:
     saida = capsys.readouterr().out
     assert f"{PACOTE_MOTOR}: {TAG_MOTOR} → {TAG_MOTOR_NOVA}" in saida
     assert f"{PLUGIN_A}: {A_CURTO} → {NOVO_CURTO}" in saida
+
+
+@pytest.mark.parametrize(
+    "caminho",
+    [caminho_trava_agendada, caminho_trava_reinstalacao],
+    ids=["agendada", "reinstalacao"],
+)
+def test_atualizar_motor_com_atualizacao_pendente_nao_chama_o_uv(
+    inst: Instalacao, caminho: Callable[[], Path]
+) -> None:
+    inst.remotos[URL_MOTOR] = _remoto(tags=(TAG_MOTOR, TAG_MOTOR_NOVA))
+
+    with tomar_dono(NOME_TRAVA, caminho()), pytest.raises(SystemExit) as saiu:
+        main([COMANDO_ATUALIZAR_MOTOR])
+
+    assert saiu.value.code == CodigoSaida.ERRO
+    assert inst.comandos == []
 
 
 @pytest.mark.parametrize(
@@ -750,7 +769,7 @@ def test_reinstalar_no_windows_entrega_ao_ajudante(
     monkeypatch.setattr(cli_instalacao, "_reinstala_pelo_ajudante", lambda: True)
     entregues: list[tuple[Registro, list[str]]] = []
     monkeypatch.setattr(
-        ajudante, "entregar", lambda antes, cmd: entregues.append((antes, cmd))
+        ajudante, "entregar", lambda antes, cmd, **_: entregues.append((antes, cmd))
     )
     antes = Registro(MOTOR, ())
     cmd = [*INICIO, LINHA_MOTOR]

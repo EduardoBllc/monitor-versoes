@@ -19,7 +19,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TextIO
 
-from motor import agendador, cli_daemon, cli_instalacao, servico
+from motor import agendador, atualizacao_agendada, cli_daemon, cli_instalacao, servico
 from motor.adapters.estado.engine import garantir_esquema
 from motor.config import (
     AMBIENTE_PADRAO,
@@ -96,7 +96,7 @@ from motor.montagem import (
 )
 from motor.novidades import linha_aviso, novidades_do_cache
 from motor.progresso import Progresso, RelatorProgresso, silencioso
-from motor.trava import Trava, travar
+from motor.trava import Trava, exigir_sem_atualizacao, travar
 
 # Anotado Optional na declaracao: sem isso o `= None` do fallback conflita com
 # o tipo da funcao importada, e `if load_dotenv:` passa a ser lido como
@@ -342,6 +342,9 @@ _SEM_BANCO: dict[str, Callable[[argparse.Namespace], None]] = {
     cli_instalacao.COMANDO_PLUGIN: cli_instalacao.plugin,
     cli_instalacao.COMANDO_ATUALIZAR_MOTOR: cli_instalacao.atualizar_motor,
     cli_instalacao.COMANDO_POS_REINSTALAR: cli_instalacao.pos_reinstalar,
+    atualizacao_agendada.COMANDO_EXECUTAR: lambda args: atualizacao_agendada.executar(
+        args.id
+    ),
 }
 
 
@@ -551,6 +554,10 @@ def _build_parser() -> argparse.ArgumentParser:
     acoes_insc.add_parser(AcaoInscricao.EXECUTAR, parents=[repo_arg])
 
     cli_instalacao.adicionar_parsers(sub)
+    # Interno do daemon: sem help.
+    sub.add_parser(atualizacao_agendada.COMANDO_EXECUTAR).add_argument(
+        "--id", required=True
+    )
 
     return parser
 
@@ -792,12 +799,15 @@ def _trava_do_comando(
     """Lock do clone para os comandos que tocam worktree, checkpoint ou GC.
 
     As leituras (`consulta`, `verificar --auditar`, `reconstruir-estado`)
-    rodam com o repo ocupado: decisão 032.
+    rodam com o repo ocupado: decisão 032. A auditoria ainda respeita a
+    atualização agendada, que a mataria no meio (decisão 047).
     """
     if args.comando in {"criar", "atualizar"} or (
         args.comando == "verificar" and not args.auditar
     ):
         return _travar(args.repo)
+    if args.comando == "verificar":
+        exigir_sem_atualizacao()
     return contextlib.nullcontext()
 
 
@@ -872,6 +882,7 @@ _SEM_AVISO = frozenset(
         cli_instalacao.COMANDO_PLUGIN,
         cli_instalacao.COMANDO_ATUALIZAR_MOTOR,
         cli_instalacao.COMANDO_POS_REINSTALAR,
+        atualizacao_agendada.COMANDO_EXECUTAR,
     }
 )
 

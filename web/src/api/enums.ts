@@ -28,6 +28,7 @@ export enum TipoErro {
   RESPOSTA = "resposta",
   MOTOR = "motor",
   OCUPADO = "ocupado",
+  ATUALIZACAO = "atualizacao",
   DESATUALIZADO = "desatualizado",
   INTERNO = "interno",
 }
@@ -134,4 +135,20 @@ export enum TipoOrigem {
   INDICE = "índice",
   EMBUTIDO = "embutido",
   LOCAL = "local",
+}
+
+// `FaseAtualizacao` do daemon: a atualização do próprio monitor-versoes.
+export enum FaseAtualizacaoMotor {
+  NENHUMA = "nenhuma",
+  AGENDADA = "agendada",
+  EM_CURSO = "em_curso",
+}
+
+// `EstadoAtualizacao` do motor; só os três últimos são desfechos.
+export enum EstadoAtualizacaoMotor {
+  EM_CURSO = "em_curso",
+  ENTREGUE = "entregue",
+  SUCESSO = "sucesso",
+  NADA_A_REINSTALAR = "nada_a_reinstalar",
+  FALHA = "falha",
 }

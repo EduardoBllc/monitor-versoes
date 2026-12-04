@@ -181,6 +181,27 @@ def _atualizar(deps: Deps, versao: str, *, retomou: bool) -> AtualizarResult:
     aplicados: list[CommitRef] = []
     vazios: list[CommitRef] = []
     ja_presentes = len(status.ancestrais)
+
+    def bloqueado(commit: str, paths: list[str]) -> AtualizarResult:
+        return AtualizarResult(
+            status=AtualizarStatus.BLOCKED,
+            blocked_commit=commit,
+            arquivos_conflito=paths,
+            culpados=_culpados_do_bloqueio(deps, versao, commit, paths),
+            aplicados=aplicados,
+            vazios=vazios,
+            ja_presentes=ja_presentes,
+            status_versao=status,
+            reaproveitada_de=reaproveitada_de,
+            worktree=deps.git.worktree_atual(),
+        )
+
+    # Pick aberto de outro processo (o daemon reiniciou e esqueceu a pendência):
+    # devolve o mesmo bloqueio. Quem fecha o pick é o continuar, nunca o lote.
+    aberto, pendente = deps.git.pending_cherry_pick()
+    if pendente:
+        return bloqueado(aberto, deps.git.conflicted_paths())
+
     t = time.monotonic()
     for indice, c in enumerate(faltam, start=1):
         deps.progresso(Progresso("cherry-pick", indice, len(faltam)))
@@ -203,18 +224,7 @@ def _atualizar(deps: Deps, versao: str, *, retomou: bool) -> AtualizarResult:
                 else:
                     aplicados.append(c)
                 continue
-            return AtualizarResult(
-                status=AtualizarStatus.BLOCKED,
-                blocked_commit=c.hash_origem,
-                arquivos_conflito=paths,
-                culpados=_culpados_do_bloqueio(deps, versao, c.hash_origem, paths),
-                aplicados=aplicados,
-                vazios=vazios,
-                ja_presentes=ja_presentes,
-                status_versao=status,
-                reaproveitada_de=reaproveitada_de,
-                worktree=deps.git.worktree_atual(),
-            )
+            return bloqueado(c.hash_origem, paths)
         aplicados.append(c)
     logger.debug("cherry-pick de %d commits: %.3fs", len(faltam), time.monotonic() - t)
 

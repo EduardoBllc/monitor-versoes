@@ -91,10 +91,15 @@ class Execucoes:
         return self._por_repo.get(repo)
 
     def rodando(self) -> bool:
+        return bool(self.repos_rodando())
+
+    def repos_rodando(self) -> list[str]:
         with self._lock:
-            return any(
-                e.estado is EstadoExecucao.RODANDO for e in self._por_repo.values()
-            )
+            return [
+                r
+                for r, e in self._por_repo.items()
+                if e.estado is EstadoExecucao.RODANDO
+            ]
 
     def pendencias(self, repo: str) -> list[Execucao]:
         with self._lock:

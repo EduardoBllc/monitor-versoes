@@ -1,15 +1,18 @@
-import { Button, Group, Modal, Stack, Text } from "@mantine/core";
+import { Button, Group, Modal, Stack, Text, Tooltip } from "@mantine/core";
 import type { VersionStatus } from "../api/tipos";
+import { TRAVA_MOTOR } from "../atualizacaoMotor";
 import { Status } from "./Status";
 
 export function ModalConfirmarLote({
   status,
   versao,
+  travaMotor,
   aoConfirmar,
   aoCancelar,
 }: {
   status: VersionStatus | null;
   versao: string;
+  travaMotor: boolean;
   aoConfirmar: () => void;
   aoCancelar: () => void;
 }) {
@@ -31,9 +34,19 @@ export function ModalConfirmarLote({
             <Button variant="default" onClick={aoCancelar}>
               Cancelar
             </Button>
-            <Button color="orange" data-autofocus onClick={aoConfirmar}>
-              Aplicar e publicar
-            </Button>
+            {/* Botão desabilitado não recebe o hover: o tooltip fica no invólucro. */}
+            <Tooltip label={TRAVA_MOTOR} disabled={!travaMotor}>
+              <span>
+                <Button
+                  color="orange"
+                  data-autofocus
+                  disabled={travaMotor}
+                  onClick={aoConfirmar}
+                >
+                  Aplicar e publicar
+                </Button>
+              </span>
+            </Tooltip>
           </Group>
         </Stack>
       )}

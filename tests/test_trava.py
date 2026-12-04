@@ -5,13 +5,23 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
 
-from motor.errors import ErroDeEntrada, RepoOcupado
-from motor.trava import caminho_trava, caminho_trava_inscricoes, travar, travar_arquivo
+from motor.errors import AtualizacaoPendente, ErroDeEntrada, RepoOcupado
+from motor.trava import (
+    caminho_trava,
+    caminho_trava_agendada,
+    caminho_trava_inscricoes,
+    caminho_trava_reinstalacao,
+    ocupado,
+    tomar_dono,
+    travar,
+    travar_arquivo,
+)
 
 RAIZ = Path(__file__).resolve().parents[1]
 NOME_TRAVA = "trava de teste"
@@ -142,3 +152,62 @@ def test_travar_arquivo_exclui_outro_processo():
         filho.communicate(timeout=30)
     with travar_arquivo(NOME_TRAVA, caminho):
         pass
+
+
+def test_duas_conferencias_simultaneas_de_lock_livre_devolvem_false(tmp_path):
+    arquivo = tmp_path / "livre.lock"
+    resultados: list[bool] = []
+    barreira = threading.Barrier(2)
+
+    def conferir() -> None:
+        barreira.wait()
+        resultados.append(ocupado(arquivo))
+
+    threads = [threading.Thread(target=conferir) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert resultados == [False, False]
+
+
+def test_ocupado_ve_o_dono_e_nao_o_toma(tmp_path):
+    arquivo = tmp_path / "dono.lock"
+    with travar_arquivo(NOME_TRAVA, arquivo):
+        assert ocupado(arquivo)
+    assert not ocupado(arquivo)
+    with travar_arquivo(NOME_TRAVA, arquivo):
+        pass
+
+
+@pytest.mark.parametrize(
+    "caminho_dono",
+    [caminho_trava_agendada, caminho_trava_reinstalacao],
+    ids=["agendada", "reinstalacao"],
+)
+def test_travar_com_atualizacao_pendente_recusa_e_solta_o_repo(clone, caminho_dono):
+    with tomar_dono(NOME_TRAVA, caminho_dono()):
+        with pytest.raises(AtualizacaoPendente) as erro:
+            travar("r", clone)
+        assert isinstance(erro.value, RepoOcupado)
+        assert erro.value.pid is None
+        assert "atualização do monitor-versoes" in str(erro.value)
+        # O lock do repo não ficou preso pela recusa.
+        with travar_arquivo("r", caminho_trava(clone)):
+            pass
+    with travar("r", clone):
+        pass
+
+
+def test_tomar_dono_insiste_ate_o_outro_soltar(tmp_path):
+    arquivo = tmp_path / "dono.lock"
+    primeiro = travar_arquivo(NOME_TRAVA, arquivo)
+    threading.Timer(0.2, primeiro.soltar).start()
+    with tomar_dono(NOME_TRAVA, arquivo):
+        pass
+
+
+def test_tomar_dono_desiste_depois_do_prazo(tmp_path):
+    arquivo = tmp_path / "dono.lock"
+    with travar_arquivo(NOME_TRAVA, arquivo), pytest.raises(RepoOcupado):
+        tomar_dono(NOME_TRAVA, arquivo)

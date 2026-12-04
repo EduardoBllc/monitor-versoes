@@ -28,3 +28,5 @@ export type PropostaDeBloco = Esquemas["PropostaDeBloco"];
 export type Instalacao = Esquemas["Instalacao"];
 export type PluginInstalado = Esquemas["PluginInstalado"];
 export type NovidadeVista = Esquemas["NovidadeVista"];
+export type VistaAtualizacao = Esquemas["VistaAtualizacao"];
+export type ResultadoAtualizacaoMotor = Esquemas["Resultado"];

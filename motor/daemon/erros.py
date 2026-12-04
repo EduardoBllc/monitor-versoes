@@ -8,6 +8,7 @@ from enum import StrEnum
 from http import HTTPStatus
 
 from motor.errors import (
+    AtualizacaoPendente,
     BackendIndisponivel,
     ErroDeEntrada,
     MotorError,
@@ -32,6 +33,7 @@ class TipoErro(StrEnum):
     RESPOSTA = "resposta"
     MOTOR = "motor"
     OCUPADO = "ocupado"
+    ATUALIZACAO = "atualizacao"
     DESATUALIZADO = "desatualizado"
     INTERNO = "interno"
 
@@ -55,6 +57,7 @@ _TABELA: dict[type[MotorError], tuple[HTTPStatus, TipoErro]] = {
     BackendIndisponivel: (HTTPStatus.SERVICE_UNAVAILABLE, TipoErro.BACKEND),
     RespostaInvalida: (HTTPStatus.BAD_GATEWAY, TipoErro.RESPOSTA),
     RepoOcupado: (HTTPStatus.CONFLICT, TipoErro.OCUPADO),
+    AtualizacaoPendente: (HTTPStatus.CONFLICT, TipoErro.ATUALIZACAO),
     ConfigOcupada: (HTTPStatus.CONFLICT, TipoErro.OCUPADO),
     VersaoDesatualizada: (HTTPStatus.CONFLICT, TipoErro.DESATUALIZADO),
     MotorError: (HTTPStatus.INTERNAL_SERVER_ERROR, TipoErro.MOTOR),

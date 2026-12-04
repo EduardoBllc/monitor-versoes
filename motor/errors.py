@@ -119,3 +119,19 @@ def formatar_com_notas(e: MotorError) -> str:
     operador.
     """
     return ": ".join([*getattr(e, "__notes__", []), str(e)])
+
+
+class AtualizacaoPendente(RepoOcupado):
+    """Há atualização do monitor-versoes agendada ou em curso.
+
+    É `RepoOcupado` para herdar o tratamento existente (inscrição `PULADA`,
+    CLI sai com 1); a API a distingue com o tipo `atualizacao`.
+    """
+
+    def __init__(self) -> None:
+        ErroDeEntrada.__init__(
+            self,
+            "há uma atualização do monitor-versoes agendada ou em curso; "
+            "tente depois dela",
+        )
+        self.pid = None
