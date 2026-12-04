@@ -277,6 +277,21 @@ class Estado:
             )
         }
 
+    def marcar_sem_entrega(self, repo: str, chamado: str, motivo: str, /) -> None:
+        self.sessao.merge(
+            models.SemEntrega(
+                repo_id=self._repo_id(repo), chamado=chamado, motivo=motivo
+            )
+        )
+        self._commit()
+
+    def desmarcar_sem_entrega(self, repo: str, chamado: str, /) -> None:
+        marca = self.sessao.get(models.SemEntrega, (self._repo_id(repo), chamado))
+        if marca is None:
+            raise NaoEncontrado(f"chamado {chamado} nao esta marcado sem entrega")
+        self.sessao.delete(marca)
+        self._commit()
+
     def julgamentos_orfao(self, repo: str, /) -> list[JulgamentoOrfao]:
         repo_id = self._repo_id(repo)
         julgamentos = [

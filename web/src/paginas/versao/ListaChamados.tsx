@@ -1,6 +1,7 @@
 import {
   Alert,
   Badge,
+  Button,
   Code,
   Group,
   SegmentedControl,
@@ -11,11 +12,12 @@ import {
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type JSX } from "react";
 import { Metodo, api } from "../../api/cliente";
 import { EstadoChamado } from "../../api/enums";
 import type { ChamadoConsultado, VersionStatus } from "../../api/tipos";
+import { notificarErro } from "../../componentes/notificar";
 import { plural } from "../../plural";
 import { FONTE_MONO, TAMANHO_HASH } from "../../tema";
 import { chaveChamados } from "../../versoes";
@@ -31,6 +33,7 @@ enum Filtro {
 }
 
 const SEM_COMMITS = "sem commits";
+const SEM_ENTREGA = "sem entrega";
 const LARGURA_HASH = 90;
 
 const COR_MOTIVO: Record<MotivoCommit, string> = {
@@ -43,11 +46,82 @@ const COR_MOTIVO: Record<MotivoCommit, string> = {
 // O estado gravado só distingue aplicado de pendente; lista vazia é "sem commits", como na TUI.
 function rotulo(c: ChamadoVisto): { texto: string; cor: string } {
   if (c.estado === EstadoChamado.APLICADO) return { texto: c.estado, cor: "green" };
+  if (c.semEntrega !== null) return { texto: SEM_ENTREGA, cor: "cyan" };
   if (c.semCommits) return { texto: SEM_COMMITS, cor: "red" };
   return { texto: c.estado, cor: "yellow" };
 }
 
-function Linha({ chamado }: { chamado: ChamadoVisto }): JSX.Element {
+// Marcar só vale para chamado sem commits; o motor recusa quem tem commit.
+function SemEntrega({
+  repo,
+  versao,
+  chamado,
+}: {
+  repo: string;
+  versao: string;
+  chamado: ChamadoVisto;
+}): JSX.Element {
+  const cliente = useQueryClient();
+  const [motivo, setMotivo] = useState("");
+  const url = `/api/repos/${encodeURIComponent(repo)}/versoes/${encodeURIComponent(versao)}/chamados/${encodeURIComponent(chamado.chamado)}/sem-entrega`;
+  const gravar = useMutation({
+    mutationFn: (marcar: boolean) =>
+      marcar
+        ? api<null>(Metodo.POST, url, { motivo })
+        : api<null>(Metodo.DELETE, url),
+    onSuccess: () => setMotivo(""),
+    onError: notificarErro,
+    onSettled: () =>
+      cliente.invalidateQueries({ queryKey: chaveChamados(repo, versao) }),
+  });
+  if (chamado.semEntrega !== null)
+    return (
+      <Group pl="lg" gap="xs">
+        <Text c="dimmed">Sem entrega: {chamado.semEntrega}</Text>
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          loading={gravar.isPending}
+          onClick={() => gravar.mutate(false)}
+        >
+          Desfazer
+        </Button>
+      </Group>
+    );
+  return (
+    <Stack pl="lg" gap="xs">
+      <Text c="dimmed">Nenhum commit registrado.</Text>
+      <Group gap="xs" align="end">
+        <TextInput
+          size="xs"
+          placeholder="ex.: resolvido no chamado 123"
+          aria-label={`Motivo para ignorar o chamado ${chamado.chamado}`}
+          value={motivo}
+          onChange={(e) => setMotivo(e.currentTarget.value)}
+        />
+        <Button
+          size="compact-sm"
+          variant="light"
+          loading={gravar.isPending}
+          disabled={motivo.trim() === ""}
+          onClick={() => gravar.mutate(true)}
+        >
+          Ignorar (sem entrega)
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+function Linha({
+  repo,
+  versao,
+  chamado,
+}: {
+  repo: string;
+  versao: string;
+  chamado: ChamadoVisto;
+}): JSX.Element {
   const [aberto, setAberto] = useState(false);
   const { texto, cor } = rotulo(chamado);
   const q = chamado.commits.length;
@@ -72,9 +146,7 @@ function Linha({ chamado }: { chamado: ChamadoVisto }): JSX.Element {
       </UnstyledButton>
       {aberto &&
         (q === 0 ? (
-          <Text c="dimmed" pl="lg">
-            Nenhum commit registrado.
-          </Text>
+          <SemEntrega repo={repo} versao={versao} chamado={chamado} />
         ) : (
           <Table withRowBorders={false} pl="lg">
             <Table.Tbody>
@@ -159,7 +231,7 @@ export function ListaChamados({
       </Group>
       {lista.length === 0 && <Text c="dimmed">Nenhum chamado encontrado.</Text>}
       {lista.map((c) => (
-        <Linha key={c.chamado} chamado={c} />
+        <Linha key={c.chamado} repo={repo} versao={versao} chamado={c} />
       ))}
     </Stack>
   );

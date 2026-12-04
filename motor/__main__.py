@@ -62,6 +62,12 @@ from motor.engine.orfaos import (
     listar_orfaos,
 )
 from motor.engine.reconstruir_estado import reconstruir_estado
+from motor.engine.sem_entrega import (
+    desmarcar_sem_entrega,
+    linha_sem_commits,
+    listar_sem_entrega,
+    marcar_sem_entrega,
+)
 from motor.engine.verificar import verificar
 from motor.errors import (
     CodigoSaida,
@@ -371,6 +377,32 @@ def _parsers_de_orfaos(
     )
 
 
+def _parsers_de_sem_entrega(
+    sub: argparse._SubParsersAction[argparse.ArgumentParser],
+    comum: argparse.ArgumentParser,
+) -> None:
+    sub.add_parser(
+        "sem-entrega",
+        parents=[comum],
+        help="lista os chamados sem commits da versao e a marca de sem entrega",
+    )
+    p_marcar = sub.add_parser(
+        "marcar-sem-entrega",
+        parents=[comum],
+        help="marca um chamado sem commits como sem entrega (deixa de ser cobrado)",
+    )
+    p_marcar.add_argument("chamado", help="ID do chamado")
+    p_marcar.add_argument(
+        "--motivo", metavar="TEXTO", required=True, help="por que (obrigatorio)"
+    )
+    p_desmarcar = sub.add_parser(
+        "desmarcar-sem-entrega",
+        parents=[comum],
+        help="desfaz a marca de sem entrega de um chamado",
+    )
+    p_desmarcar.add_argument("chamado", help="ID do chamado")
+
+
 def _build_parser() -> argparse.ArgumentParser:
     """Um subparser por comando: `monitor-versoes -h` lista os comandos e
     `monitor-versoes <comando> -h` mostra so as flags daquele comando (help nativo do
@@ -473,6 +505,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="mostra os chamados e commits salvos para a versao",
     )
     _parsers_de_orfaos(sub, comum)
+    _parsers_de_sem_entrega(sub, comum)
 
     sub.add_parser(
         COMANDO_TUI,
@@ -579,7 +612,10 @@ def _imprimir_alertas(s: VersionStatus) -> None:
         print("  (dado inconsistente no rastreador - corrija a marcacao)")
     if s.tasks_sem_commits:
         print(f"tasks sem commits: {s.tasks_sem_commits}")
-        print("  (nenhum commit/PR achado - registre em sem_entrega se for proposital)")
+        print(
+            "  (nenhum commit/PR achado - se for proposital: "
+            "monitor-versoes marcar-sem-entrega <versao> <chamado> --motivo TEXTO)"
+        )
     if not s.estado_integro:
         print(f"estado: divergente do git ({len(s.commits_sumidos)} commits sumidos)")
         for hash_ in s.commits_sumidos:
@@ -691,7 +727,9 @@ def imprimir_consulta(chamados: list[ChamadoConsultado]) -> None:
         return
     for chamado in chamados:
         print(f"{chamado.chamado} [{chamado.estado.upper()}]")
-        if not chamado.commits:
+        if chamado.sem_entrega is not None:
+            print(f"  (sem entrega: {chamado.sem_entrega})")
+        elif not chamado.commits:
             print("  (sem commits registrados)")
         for commit in chamado.commits:
             titulo = (
@@ -795,7 +833,7 @@ def _despachar(args: argparse.Namespace, deps: Deps) -> None:
             imprimir_atualizacao(atualizar(deps, args.versao), deps.referencia)
     elif args.comando == "consulta":
         imprimir_consulta(consultar(deps, args.versao))
-    else:  # orfaos, julgar-orfao e reconstruir-estado (argparse ja validou)
+    else:  # orfaos, sem entrega e reconstruir-estado (argparse ja validou)
         _despachar_orfaos(args, deps)
     logging.debug(
         "comando '%s' concluido em %.3fs", args.comando, time.monotonic() - inicio
@@ -814,6 +852,15 @@ def _despachar_orfaos(args: argparse.Namespace, deps: Deps) -> None:
             args.motivo,
         )
         print(f"julgado: {j.hash_origem[:8]} -> {j.chamado or 'nenhum'}")
+    elif args.comando == "sem-entrega":
+        chamados = listar_sem_entrega(deps, args.versao)
+        print("\n".join(map(linha_sem_commits, chamados)) or "sem chamados sem commits")
+    elif args.comando == "marcar-sem-entrega":
+        marcar_sem_entrega(deps, args.versao, args.chamado, args.motivo)
+        print(f"marcado sem entrega: {args.chamado}")
+    elif args.comando == "desmarcar-sem-entrega":
+        desmarcar_sem_entrega(deps, args.versao, args.chamado)
+        print(f"desmarcado: {args.chamado}")
     else:  # reconstruir-estado (unico comando restante)
         resultado = reconstruir_estado(deps, args.versao)
         print(f"status: {resultado.status.name}, orfaos: {len(resultado.orfaos)}")

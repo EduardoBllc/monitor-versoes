@@ -56,6 +56,18 @@ it("verChamados marca falta, conflita e suspeito pelo status", () => {
   expect(pendente?.semCommits).toBe(false);
 });
 
+it("semEntrega traz o motivo da marca, ou null", () => {
+  const marcado: ChamadoConsultado = {
+    chamado: "43",
+    estado: EstadoChamado.PENDENTE,
+    commits: [],
+    sem_entrega: "resolvido no 42",
+  };
+  const [, , vazio, comMarca] = verChamados([...chamados, marcado], status);
+  expect(vazio?.semEntrega).toBeNull();
+  expect(comMarca?.semEntrega).toBe("resolvido no 42");
+});
+
 it("dependeDe vem de conflito_causado_por", () => {
   const pendente = verChamados(chamados, status)[1];
   expect(pendente?.commits.map((c) => c.dependeDe)).toEqual([
