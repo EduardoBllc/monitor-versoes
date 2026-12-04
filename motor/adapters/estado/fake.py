@@ -144,7 +144,16 @@ class FakeEstado:
 
     def sem_entrega(self, repo: str, /) -> dict[str, str]:
         self._exigir_repo(repo)
-        return dict(self._sem_entrega.get(repo, {}))
+        return dict(sorted(self._sem_entrega.get(repo, {}).items()))
+
+    def marcar_sem_entrega(self, repo: str, chamado: str, motivo: str, /) -> None:
+        self._exigir_repo(repo)
+        self._sem_entrega.setdefault(repo, {})[chamado] = motivo
+
+    def desmarcar_sem_entrega(self, repo: str, chamado: str, /) -> None:
+        self._exigir_repo(repo)
+        if self._sem_entrega.get(repo, {}).pop(chamado, None) is None:
+            raise NaoEncontrado(f"chamado {chamado} nao esta marcado sem entrega")
 
     def julgamentos_orfao(self, repo: str, /) -> list[JulgamentoOrfao]:
         self._exigir_repo(repo)

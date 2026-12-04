@@ -7,7 +7,7 @@ import { consultaIndiceChamados, consultaRepos } from "../api/cliente";
 import { ir } from "../navegacao";
 import { OrigemVersoes, consultaVersoes } from "../versoes";
 import { IconeBusca } from "./icones";
-import { acoesDaPaleta } from "./paleta";
+import { acoesDaPaleta } from "./acoesPaleta";
 
 // "mod" é ⌘ no macOS e Ctrl nos outros, como o rótulo.
 const ATALHO = "mod+K";

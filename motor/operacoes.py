@@ -35,6 +35,12 @@ from motor.engine.consultar import ChamadoConsultado, consultar
 from motor.engine.criar import criar
 from motor.engine.deps import Deps
 from motor.engine.orfaos import OrfaoDaVersao, julgar_orfao, listar_orfaos
+from motor.engine.sem_entrega import (
+    ChamadoSemCommits,
+    desmarcar_sem_entrega,
+    listar_sem_entrega,
+    marcar_sem_entrega,
+)
 from motor.engine.verificar import verificar
 from motor.errors import ErroDeEntrada, MotorError, NaoEncontrado
 from motor.montagem import (
@@ -158,6 +164,10 @@ ConsultaRunner = Callable[[RepoOption, str], list[ChamadoConsultado]]
 OrfaosRunner = Callable[[RepoOption, str], list[OrfaoDaVersao]]
 # (repo, versao, hash, chamado ou None para "nenhum", motivo)
 JulgarRunner = Callable[[RepoOption, str, str, str | None, str], JulgamentoOrfao]
+SemEntregaRunner = Callable[[RepoOption, str], list[ChamadoSemCommits]]
+# (repo, versao, chamado, motivo)
+MarcarSemEntregaRunner = Callable[[RepoOption, str, str, str], None]
+DesmarcarSemEntregaRunner = Callable[[RepoOption, str, str], None]
 
 
 @dataclass(frozen=True)
@@ -183,6 +193,9 @@ class Runners:
     propor_resolucao: ProporRunner | None = None
     listar_orfaos: OrfaosRunner | None = None
     julgar_orfao: JulgarRunner | None = None
+    listar_sem_entrega: SemEntregaRunner | None = None
+    marcar_sem_entrega: MarcarSemEntregaRunner | None = None
+    desmarcar_sem_entrega: DesmarcarSemEntregaRunner | None = None
     listar_versoes: ListagemRunner | None = None
     verificacao_gravada: VerificacaoGravadaRunner | None = None
     indice_chamados: IndiceChamadosRunner | None = None
@@ -538,6 +551,38 @@ def julgar_orfao_repo(  # noqa: PLR0913
         )
 
 
+def sem_entrega_repo(
+    repo: RepoOption, versao: str, *, progresso: RelatorProgresso = silencioso
+) -> list[ChamadoSemCommits]:
+    with abrir_sessao() as sessao:
+        return listar_sem_entrega(_deps_do_repo(repo, sessao, progresso), versao)
+
+
+def marcar_sem_entrega_repo(
+    repo: RepoOption,
+    versao: str,
+    chamado: str,
+    motivo: str,
+    *,
+    progresso: RelatorProgresso = silencioso,
+) -> None:
+    with abrir_sessao() as sessao:
+        marcar_sem_entrega(
+            _deps_do_repo(repo, sessao, progresso), versao, chamado, motivo
+        )
+
+
+def desmarcar_sem_entrega_repo(
+    repo: RepoOption,
+    versao: str,
+    chamado: str,
+    *,
+    progresso: RelatorProgresso = silencioso,
+) -> None:
+    with abrir_sessao() as sessao:
+        desmarcar_sem_entrega(_deps_do_repo(repo, sessao, progresso), versao, chamado)
+
+
 def avaliar_numero(
     versionamento: Versionamento, existentes: list[str], numero: str
 ) -> tuple[str, str]:
@@ -588,6 +633,9 @@ def runners_com_progresso(relatar: RelatorProgresso) -> Runners:
         propor_resolucao=partial(propor_resolucao_repo, progresso=relatar),
         listar_orfaos=partial(orfaos_repo, progresso=relatar),
         julgar_orfao=partial(julgar_orfao_repo, progresso=relatar),
+        listar_sem_entrega=partial(sem_entrega_repo, progresso=relatar),
+        marcar_sem_entrega=partial(marcar_sem_entrega_repo, progresso=relatar),
+        desmarcar_sem_entrega=partial(desmarcar_sem_entrega_repo, progresso=relatar),
         listar_versoes=partial(listar_versoes_repo, progresso=relatar),
         verificacao_gravada=verificacao_gravada_repo,
         indice_chamados=indice_chamados_repo,

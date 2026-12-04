@@ -24,6 +24,8 @@ export interface ChamadoVisto {
   estado: EstadoChamado;
   commits: CommitVisto[];
   semCommits: boolean;
+  // Motivo da marca "sem entrega"; o motor só o manda no chamado sem commits.
+  semEntrega: string | null;
 }
 
 const hashes = (lista?: CommitRef[]): Set<string> =>
@@ -50,6 +52,7 @@ export function verChamados(
     // O esquema tipa como texto; o motor só grava os valores do enum.
     estado: c.estado as EstadoChamado,
     semCommits: c.commits.length === 0,
+    semEntrega: c.sem_entrega ?? null,
     commits: c.commits.map((x) => ({
       hash: x.hash_origem,
       titulo: x.msg.split("\n")[0] ?? "",

@@ -211,7 +211,7 @@ def test_imprimir_status_aponta_sem_entrega_no_banco(capsys):
     )
 
     saida = capsys.readouterr().out
-    assert "sem_entrega" in saida
+    assert "marcar-sem-entrega" in saida
 
 
 def test_imprimir_status_de_versao_liberada_marca_o_snapshot(capsys):
@@ -267,7 +267,7 @@ def test_imprimir_atualizacao_mostra_as_secoes_vermelhas_do_verificar(capsys):
 
     saida = capsys.readouterr().out
     assert "123456" in saida and "mais de uma versao" in saida
-    assert "999111" in saida and "sem_entrega" in saida
+    assert "999111" in saida and "marcar-sem-entrega" in saida
     assert "deadbeef" in saida and "commits sumidos" in saida
     # o push aconteceu: o defeito nunca foi o push, era o operador nao saber
     assert "concluido" in saida
@@ -629,6 +629,40 @@ def test_orfaos_e_julgar_orfao_pelo_main(bordas, tmp_path, capsys):
     saida = capsys.readouterr().out
     assert "julgado: p1 -> nenhum" in saida
     assert "p1 2026-01-01 ajuste sem numero [nenhum: m]" in saida
+
+
+def test_sem_entrega_pelo_main(bordas, tmp_path, capsys):
+    _git, estado = bordas
+    estado.registrar_versao("webapp", VersaoInfo(numero="13.34.0", tipo="ajustada"))
+    estado.substituir_atribuicoes(
+        "webapp", "13.34.0", [Atribuicao(chamado="7"), Atribuicao(chamado="8")]
+    )
+    repo = _repo_com_padrao(tmp_path)
+
+    main(["marcar-sem-entrega", "13.34.0", "7", "--repo", repo, "--motivo", "no 9"])
+    main(["sem-entrega", "13.34.0", "--repo", repo])
+    main(["consulta", "13.34.0", "--repo", repo])
+    marcado = capsys.readouterr().out
+    main(["desmarcar-sem-entrega", "13.34.0", "7", "--repo", repo])
+
+    assert "marcado sem entrega: 7" in marcado
+    assert "7 [sem entrega: no 9]" in marcado
+    assert "8 [sem commits]" in marcado
+    assert "(sem entrega: no 9)" in marcado
+    assert "desmarcado: 7" in capsys.readouterr().out
+    assert estado.sem_entrega("webapp") == {}
+
+
+def test_marcar_sem_entrega_sem_motivo_e_erro_de_uso(monkeypatch):
+    def proibido():
+        raise AssertionError("abriu o banco antes de validar as flags")
+
+    monkeypatch.setattr(cli, "abrir_sessao", proibido)
+
+    with pytest.raises(SystemExit) as saida:
+        main(["marcar-sem-entrega", "13.34.0", "7", "--repo", "webapp"])
+
+    assert saida.value.code == 2
 
 
 def test_consulta_ponta_a_ponta_le_snapshot_sem_recalcular(bordas, tmp_path, capsys):

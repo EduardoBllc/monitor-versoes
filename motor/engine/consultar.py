@@ -15,6 +15,8 @@ class ChamadoConsultado:
     chamado: str
     estado: str
     commits: list[CommitRef]
+    # Motivo da marca "sem entrega"; só no chamado sem commit, onde ela vale.
+    sem_entrega: str | None = None
 
 
 def consultar(deps: Deps, versao: str) -> list[ChamadoConsultado]:
@@ -28,6 +30,7 @@ def consultar(deps: Deps, versao: str) -> list[ChamadoConsultado]:
     # Commits do chamado na ordem do lote (ancestral primeiro), nao na
     # alfabetica em que o estado os guarda.
     ordem = deps.git.ordem_topologica(hashes)
+    marcados = deps.estado.sem_entrega(deps.repo)
     resultado: list[ChamadoConsultado] = []
     for atribuicao in atribuicoes:
         commits: list[CommitRef] = []
@@ -42,6 +45,7 @@ def consultar(deps: Deps, versao: str) -> list[ChamadoConsultado]:
                 chamado=atribuicao.chamado,
                 estado=atribuicao.estado,
                 commits=ordenar_por_grafo(commits, ordem),
+                sem_entrega=None if commits else marcados.get(atribuicao.chamado),
             )
         )
     # Mais recente primeiro: o chamado cujo commit de ORIGEM esta mais adiante

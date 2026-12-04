@@ -115,6 +115,11 @@ class PedidoRemover:
 
 
 @dataclass(frozen=True)
+class PedidoSemEntrega:
+    motivo: str
+
+
+@dataclass(frozen=True)
 class PedidoJulgamento:
     # None = "não pertence a chamado nenhum"
     chamado: str | None
@@ -290,6 +295,23 @@ def _rotas_repos(app: FastAPI, ctx: _Contexto) -> None:
         return _exigir(ctx.leitura().julgar_orfao)(
             ctx.achar(repo), versao, hash, corpo.chamado, corpo.motivo
         )
+
+
+def _rotas_sem_entrega(app: FastAPI, ctx: _Contexto) -> None:
+    # Como o julgamento de órfão: só fazem fetch e gravam no estado.
+    sem_entrega = "/api/repos/{repo}/versoes/{versao}/chamados/{chamado}/sem-entrega"
+
+    @app.post(sem_entrega, status_code=HTTPStatus.NO_CONTENT)
+    def marcar_sem_entrega(
+        repo: str, versao: str, chamado: str, corpo: PedidoSemEntrega
+    ) -> None:
+        _exigir(ctx.leitura().marcar_sem_entrega)(
+            ctx.achar(repo), versao, chamado, corpo.motivo
+        )
+
+    @app.delete(sem_entrega, status_code=HTTPStatus.NO_CONTENT)
+    def desmarcar_sem_entrega(repo: str, versao: str, chamado: str) -> None:
+        _exigir(ctx.leitura().desmarcar_sem_entrega)(ctx.achar(repo), versao, chamado)
 
 
 def _rotas_operacoes(app: FastAPI, ctx: _Contexto) -> None:
@@ -571,6 +593,7 @@ def criar_app(  # noqa: PLR0913
         return JSONResponse(asdict(corpo), status_code=HTTPStatus.UNPROCESSABLE_ENTITY)
 
     _rotas_repos(app, ctx)
+    _rotas_sem_entrega(app, ctx)
     _rotas_operacoes(app, ctx)
     _rotas_conflito(app, ctx)
     _rotas_execucao(app, ctx)
