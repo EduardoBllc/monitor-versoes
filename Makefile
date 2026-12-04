@@ -7,7 +7,7 @@ unexport VIRTUAL_ENV
 RUN := uv run --extra dev --extra anthropic
 DEV := $(RUN) python -m
 
-.PHONY: install setup migracao check fmt fmt-check lint typecheck test web-check web-dist web-e2e
+.PHONY: install setup migracao restricoes check fmt fmt-check lint typecheck test web-check web-dist web-e2e
 
 # --- Usuário ---
 
@@ -26,6 +26,14 @@ migracao:
 	@test -n "$(m)" || { echo 'uso: make migracao m="descrição"'; exit 1; }
 	uv run python -c "from motor.migracoes import criar_revisao; import sys; criar_revisao(sys.argv[1])" "$(m)"
 
+# O `uv tool install` ignora o uv.lock: os instaladores e o motor passam este
+# arquivo em `--constraints` para instalar as versões travadas (issue #281).
+EXPORTAR_RESTRICOES := uv export --frozen --format requirements.txt --no-hashes --no-annotate \
+	--no-emit-project --no-emit-workspace --all-packages --extra anthropic
+
+restricoes:
+	$(EXPORTAR_RESTRICOES) > restricoes.txt
+
 # Mesma sequência das etapas do CI (.github/workflows/ci.yml chama estes alvos).
 check: fmt-check lint typecheck test web-check web-dist web-e2e
 
@@ -39,6 +47,7 @@ fmt-check:
 lint:
 	$(DEV) ruff check .
 	$(RUN) shellcheck --shell=sh install.sh
+	@$(EXPORTAR_RESTRICOES) | diff -u restricoes.txt - || { echo 'restricoes.txt defasado do uv.lock: rode `make restricoes`'; exit 1; }
 
 typecheck:
 	$(DEV) mypy

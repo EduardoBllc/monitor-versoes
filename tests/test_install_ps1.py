@@ -38,7 +38,7 @@ from motor.cli_instalacao import (
     AcaoPlugin,
 )
 from motor.errors import CodigoSaida
-from motor.instalacao import PACOTE_MOTOR, UV, ArgUv
+from motor.instalacao import ARQUIVO_RESTRICOES, PACOTE_MOTOR, UV, ArgUv
 from motor.servico import NOME_TAREFA_LOGIN, NOME_TAREFA_PROCESSO, NOME_TAREFA_SERVE
 from tests.plataforma import PLATAFORMA_WINDOWS
 from tests.tarefas_falsas import EstadoTarefa, com_tarefas
@@ -49,6 +49,7 @@ AJUDANTE = RAIZ / "motor" / ajudante.ARQUIVO_SCRIPT
 BOM_UTF8 = b"\xef\xbb\xbf"
 PWSH = "pwsh"
 URL_REPO = "https://github.com/EduardoBllc/monitor-versoes"
+URL_RAW = "https://raw.githubusercontent.com/EduardoBllc/monitor-versoes"
 URL_INSTALL_SH = (
     "https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/main/install.sh"
 )
@@ -379,7 +380,11 @@ def maquina(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Maquina]
 
 def _instalacao(tag: str, *, reinstalar: bool = False) -> str:
     flag = f" {ArgUv.REINSTALL}" if reinstalar else ""
-    return f"{UV} {ArgUv.TOOL} {AcaoUv.INSTALL}{flag} {PACOTE_MOTOR} @ git+{URL_REPO}@{tag}"
+    restricoes = f"-c {URL_RAW}/{tag}/{ARQUIVO_RESTRICOES}"
+    return (
+        f"{UV} {ArgUv.TOOL} {AcaoUv.INSTALL}{flag} {restricoes} "
+        f"{PACOTE_MOTOR} @ git+{URL_REPO}@{tag}"
+    )
 
 
 def _schtasks(acao: AcaoSchtasks, tarefa: str, *resto: str) -> str:
