@@ -13,6 +13,7 @@ from importlib.metadata import Distribution, EntryPoint, distribution, entry_poi
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
+from urllib.request import url2pathname
 
 from motor.config_edicao import GrupoPlugin
 from motor.errors import ErroDeEntrada, OrigemRecusada
@@ -21,6 +22,12 @@ PACOTE_MOTOR = "monitor-versoes"
 UV = "uv"
 GIT = "git"
 ARQUIVO_REGISTRO = "uv-receipt.toml"
+# Versões do uv.lock exportadas (`make restricoes`): o `uv tool install` ignora o lock.
+ARQUIVO_RESTRICOES = "restricoes.txt"
+HOST_GITHUB = "github.com"
+URL_RAW_GITHUB = "https://raw.githubusercontent.com"
+REF_PADRAO = "HEAD"
+ESQUEMA_ARQUIVO = "file"
 ARQUIVO_DIRECT_URL = "direct_url.json"
 PREFIXO_GIT = "git+"
 PARAMETRO_REV = "rev"
@@ -37,6 +44,7 @@ class ArgUv(StrEnum):
     INSTALL = "install"
     REINSTALL = "--reinstall"
     NO_SOURCES = "--no-sources"
+    CONSTRAINTS = "--constraints"
     PYTHON = "--python"
     WITH = "--with"
     UPGRADE_PACKAGE = "--upgrade-package"
@@ -284,6 +292,30 @@ def _escrever(r: Requisito) -> str:
     return f"{r.nome}{extras}{r.especificador or ''}"
 
 
+def restricoes_do_motor(motor: Requisito) -> str | None:
+    """As restrições da mesma ref do motor; None onde não há como achá-las."""
+    if motor.diretorio is not None:
+        local: Path | None = Path(motor.diretorio)
+    elif motor.git is not None:
+        partes = urlsplit(motor.git)
+        if partes.hostname == HOST_GITHUB:
+            repo = partes.path.removesuffix(".git").strip("/")
+            ref = motor.ref or REF_PADRAO
+            return f"{URL_RAW_GITHUB}/{repo}/{ref}/{ARQUIVO_RESTRICOES}"
+        # ponytail: repo local (dev e CI) usa a árvore de trabalho, não a ref; outro
+        # host fica sem restrições até alguém instalar o motor de lá.
+        local = (
+            Path(url2pathname(partes.path))
+            if partes.scheme == ESQUEMA_ARQUIVO
+            else None
+        )
+    else:
+        local = None
+    if local is None or not (local / ARQUIVO_RESTRICOES).is_file():
+        return None
+    return str(local / ARQUIVO_RESTRICOES)
+
+
 def comando_reinstalar(reg: Registro) -> list[str]:
     for r in (reg.motor, *reg.plugins):
         if r.diretorio is not None and not Path(r.diretorio).is_dir():
@@ -295,6 +327,8 @@ def comando_reinstalar(reg: Registro) -> list[str]:
     comando = [UV, ArgUv.TOOL, ArgUv.INSTALL, ArgUv.REINSTALL, ArgUv.NO_SOURCES]
     if reg.python:
         comando += [ArgUv.PYTHON, reg.python]
+    if restricoes := restricoes_do_motor(reg.motor):
+        comando += [ArgUv.CONSTRAINTS, restricoes]
     comando.append(_escrever(reg.motor))
     for plugin in reg.plugins:
         comando += [ArgUv.WITH, _escrever(plugin)]

@@ -14,19 +14,27 @@ function agrupar(commits: CommitRef[]): Map<string, CommitRef[]> {
   return grupos;
 }
 
+/** Alerta de chamados em mais de uma versão; `null` quando não há. */
+export function alertaAmbiguas(s: VersionStatus): string | null {
+  return n(s.tasks_ambiguas)
+    ? `Chamados em mais de uma versão: ${s.tasks_ambiguas?.join(", ")}`
+    : null;
+}
+
+/** Alerta de estado divergente do git, com os hashes curtos; `null` quando íntegro. */
+export function alertaDivergente(s: VersionStatus): string | null {
+  return s.estado_integro
+    ? null
+    : `Estado divergente do git: ${(s.commits_sumidos ?? []).map((h) => h.slice(0, TAMANHO_HASH)).join(", ")}`;
+}
+
 function alertas(s: VersionStatus): string[] {
-  const linhas: string[] = [];
-  if (n(s.tasks_ambiguas))
-    linhas.push(
-      `Chamados em mais de uma versão: ${s.tasks_ambiguas?.join(", ")}`,
-    );
-  if (n(s.tasks_sem_commits))
-    linhas.push(`Chamados sem commits: ${s.tasks_sem_commits?.join(", ")}`);
-  if (!s.estado_integro)
-    linhas.push(
-      `Estado divergente do git: ${(s.commits_sumidos ?? []).map((h) => h.slice(0, TAMANHO_HASH)).join(", ")}`,
-    );
-  return linhas;
+  const semCommits = n(s.tasks_sem_commits)
+    ? `Chamados sem commits: ${s.tasks_sem_commits?.join(", ")}`
+    : null;
+  return [alertaAmbiguas(s), semCommits, alertaDivergente(s)].filter(
+    (a): a is string => a !== null,
+  );
 }
 
 function Faltantes({ status }: { status: VersionStatus }) {

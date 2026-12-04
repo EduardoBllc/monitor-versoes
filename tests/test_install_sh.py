@@ -16,7 +16,7 @@ from motor.__main__ import COMANDO_DESINSTALAR
 from motor.agendador import Sistema
 from motor.cli_instalacao import COMANDO_ATUALIZAR_MOTOR, COMANDO_PLUGIN, AcaoPlugin
 from motor.errors import CodigoSaida
-from motor.instalacao import PACOTE_MOTOR
+from motor.instalacao import ARQUIVO_RESTRICOES, PACOTE_MOTOR
 from tests.plataforma import PLATAFORMA_WINDOWS
 
 pytestmark = pytest.mark.skipif(
@@ -26,6 +26,7 @@ pytestmark = pytest.mark.skipif(
 SCRIPT = Path(__file__).resolve().parent.parent / "install.sh"
 URL_REPO = "https://github.com/EduardoBllc/monitor-versoes"
 URL_WINDOWS = f"{URL_REPO}#windows"
+URL_RAW = "https://raw.githubusercontent.com/EduardoBllc/monitor-versoes"
 URL_INSTALADOR_UV = "https://astral.sh/uv/install.sh"
 ULTIMA_TAG = "v0.10.0"
 VERSAO_ANTIGA = "v0.2.0"
@@ -196,7 +197,10 @@ def maquina(tmp_path: Path) -> Iterator[Maquina]:
 
 def _instalacao(tag: str, *, reinstalar: bool = False) -> str:
     flag = " --reinstall" if reinstalar else ""
-    return f"uv tool install{flag} {PACOTE_MOTOR} @ git+{URL_REPO}@{tag}"
+    restricoes = f"{URL_RAW}/{tag}/{ARQUIVO_RESTRICOES}"
+    return (
+        f"uv tool install{flag} -c {restricoes} {PACOTE_MOTOR} @ git+{URL_REPO}@{tag}"
+    )
 
 
 def test_sem_uv_instala_uv_e_a_ultima_release(maquina):

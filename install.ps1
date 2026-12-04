@@ -23,6 +23,8 @@ $comoArquivo = [bool]$PSCommandPath
 # (`$ErrorActionPreference` e afins), e as funções e constantes ficam definidas lá.
 
 $URL_REPO = 'https://github.com/EduardoBllc/monitor-versoes'
+# As versões do uv.lock da tag (motor/instalacao.py: ARQUIVO_RESTRICOES); o `uv tool install` ignora o lock.
+$URL_RAW = 'https://raw.githubusercontent.com/EduardoBllc/monitor-versoes'
 $URL_INSTALL_SH = 'https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/main/install.sh'
 $URL_GIT_WINDOWS = 'https://git-scm.com/download/win'
 $URL_INSTALADOR_UV = 'https://astral.sh/uv/install.ps1'
@@ -178,7 +180,7 @@ function Invoke-Reinstalacao {
     param([string]$Requisito, [string]$Tag)
     $linha = & $UV tool list --show-with --show-extras 2> $null |
         Where-Object { $_ -like "$PACOTE *" } | Select-Object -First 1
-    Invoke-UvComServico -Argumentos @('tool', 'install', '--reinstall', $Requisito) -Falha 'uv tool install --reinstall falhou'
+    Invoke-UvComServico -Argumentos @('tool', 'install', '--reinstall', '-c', "$URL_RAW/$Tag/restricoes.txt", $Requisito) -Falha 'uv tool install --reinstall falhou'
     Write-Output "$MARCA_OK monitor-versoes reinstalado em $Tag"
     if (-not ($linha -match '\[with: ([^\]]*)\]')) {
         return
@@ -294,7 +296,7 @@ function Invoke-Instalacao {
     if (Test-Comando -Nome $motor) {
         Invoke-Atualizacao -Motor $motor -Requisito $requisito -Tag $tag
     } else {
-        Invoke-UvComServico -Argumentos @('tool', 'install', $requisito) -Falha 'uv tool install falhou'
+        Invoke-UvComServico -Argumentos @('tool', 'install', '-c', "$URL_RAW/$tag/restricoes.txt", $requisito) -Falha 'uv tool install falhou'
         Write-Output "$MARCA_OK monitor-versoes $tag instalado"
     }
 
