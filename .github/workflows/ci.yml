@@ -131,7 +131,7 @@ jobs:
           APPDATA: ${{ runner.temp }}\integracao\roaming
           UV_TOOL_DIR: ${{ runner.temp }}\integracao\tools
           UV_TOOL_BIN_DIR: ${{ runner.temp }}\integracao\bin
-        run: uv tool install --python 3.14 "monitor-versoes @ git+file:///$(pwd -W)@$(git rev-parse HEAD)"
+        run: uv tool install --python 3.14 -c restricoes.txt "monitor-versoes @ git+file:///$(pwd -W)@$(git rev-parse HEAD)"
       - name: integração do serviço e da reinstalação
         shell: bash
         # Sem LOCALAPPDATA e APPDATA: o `conftest` os troca pelo `tmp_path` de cada teste.

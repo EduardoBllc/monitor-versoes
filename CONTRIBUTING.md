@@ -43,8 +43,9 @@ O estado de desenvolvimento serve para usar o CLI à mão sem tocar produção.
 ## Verificações
 
 ```bash
-make check   # ruff format --check, ruff check (e shellcheck do install.sh), mypy, pytest, web-check (npm ci, tsc, lint, vitest), web-dist, web-e2e (Playwright)
+make check   # ruff format --check, ruff check (e shellcheck do install.sh e restricoes.txt em dia com o uv.lock), mypy, pytest, web-check (npm ci, tsc, lint, vitest), web-dist, web-e2e (Playwright)
 make fmt     # formata e aplica os fixes automáticos do ruff
+make restricoes  # regera o restricoes.txt depois de mudar o uv.lock (decisão 048)
 ```
 
 `make check` roda os mesmos alvos, na mesma ordem, que o CI

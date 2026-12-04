@@ -57,10 +57,12 @@ curl -fsSL https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/main/in
 curl -fsSL https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/main/install.sh | sh -s -- --desinstalar
 ```
 
-No Windows, veja "Windows" (o `install.ps1`). À mão, pelo `uv`:
+No Windows, veja "Windows" (o `install.ps1`). À mão, pelo `uv`, com as versões do lock
+([048](docs/decisoes/048-instalacao-com-as-versoes-do-lock.md)):
 
 ```bash
-uv tool install git+https://github.com/EduardoBllc/monitor-versoes@v0.9.1 # x-release-please-version
+v=v0.9.1 # x-release-please-version
+uv tool install -c https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/$v/restricoes.txt git+https://github.com/EduardoBllc/monitor-versoes@$v
 ```
 
 O primeiro uso cria o estado e as tabelas: não há banco a subir nem migração a rodar (veja
@@ -69,7 +71,8 @@ O primeiro uso cria o estado e as tabelas: não há banco a subir nem migração
 Com a sugestão de resolução por IA (provedor `anthropic`, veja "Sugestão de resolução por IA"):
 
 ```bash
-uv tool install 'monitor-versoes[anthropic] @ git+https://github.com/EduardoBllc/monitor-versoes@v0.9.1' # x-release-please-version
+v=v0.9.1 # x-release-please-version
+uv tool install -c https://raw.githubusercontent.com/EduardoBllc/monitor-versoes/$v/restricoes.txt "monitor-versoes[anthropic] @ git+https://github.com/EduardoBllc/monitor-versoes@$v"
 ```
 
 Plugins e atualizações passam pelo próprio motor. Um plugin vem por nome publicado ou por URL
@@ -190,7 +193,7 @@ Já instalado, ele roda o `atualizar-motor`, como o `install.sh`. Sem terminal i
 Como arquivo: `powershell -ExecutionPolicy Bypass -File install.ps1` (a política padrão recusa o
 `-File` puro). O arquivo é UTF-8 sem BOM, então no 5.1 o `-File` mostra os acentos trocados; pelo
 `irm … | iex` eles saem certos. Alternativa manual: instale o git e o `uv` e rode o mesmo
-`uv tool install` dos outros sistemas.
+`uv tool install` dos outros sistemas, trocando a primeira linha por `$v = 'vX.Y.Z'`.
 
 Os caminhos mudam:
 

@@ -24,6 +24,7 @@ from motor.config_edicao import GrupoPlugin
 from motor.errors import CodigoSaida, ErroDeEntrada
 from motor.instalacao import (
     ARQUIVO_REGISTRO,
+    ARQUIVO_RESTRICOES,
     PACOTE_MOTOR,
     PREFIXO_GIT,
     UV,
@@ -84,6 +85,11 @@ LINHA_JIRA = f"{PLUGIN_JIRA} @ git+{URL_MOTOR}@{{ref}}#subdirectory={SUBDIR_JIRA
 MOTOR = Requisito(PACOTE_MOTOR, git=URL_MOTOR, ref=TAG_MOTOR, extras=(EXTRA,))
 LINHA_MOTOR = f"{PACOTE_MOTOR}[{EXTRA}] @ git+{URL_MOTOR}@{TAG_MOTOR}"
 INICIO = [UV, ArgUv.TOOL, ArgUv.INSTALL, ArgUv.REINSTALL, ArgUv.NO_SOURCES]
+RAW_MOTOR = "https://raw.githubusercontent.com/EduardoBllc/monitor-versoes"
+
+
+def _inicio(ref: str = TAG_MOTOR) -> list[str]:
+    return [*INICIO, ArgUv.CONSTRAINTS, f"{RAW_MOTOR}/{ref}/{ARQUIVO_RESTRICOES}"]
 
 
 def _remoto(*, tags: tuple[str, ...] = (), head: str = COMMIT_NOVO) -> str:
@@ -208,7 +214,7 @@ def test_plugin_instalar_url_git_preserva_resto(inst: Instalacao, capsys) -> Non
 
     assert inst.comandos == [
         [
-            *INICIO,
+            *_inicio(),
             LINHA_MOTOR,
             ArgUv.WITH,
             f"{PLUGIN_A} @ git+{URL_A}@{COMMIT_A}",
@@ -292,7 +298,7 @@ def test_plugin_remover(
 ) -> None:
     if erro is None:
         main([COMANDO_PLUGIN, AcaoPlugin.REMOVER, pacote])
-        assert inst.comandos == [[*INICIO, LINHA_MOTOR]]
+        assert inst.comandos == [[*_inicio(), LINHA_MOTOR]]
         return
     # Chamado direto: o `main()` engole a exceção no `sys.exit(1)`.
     with pytest.raises(ErroDeEntrada, match=erro):
@@ -315,7 +321,7 @@ def test_plugin_atualizar_leva_a_versao_nova_e_mantem_o_resto(
     main([COMANDO_PLUGIN, AcaoPlugin.ATUALIZAR])
 
     assert inst.comandos == [
-        [*INICIO, LINHA_MOTOR, ArgUv.WITH, f"{PLUGIN_A} @ git+{URL_A}@{COMMIT_NOVO}"]
+        [*_inicio(), LINHA_MOTOR, ArgUv.WITH, f"{PLUGIN_A} @ git+{URL_A}@{COMMIT_NOVO}"]
     ]
     saida = capsys.readouterr().out
     assert f"{PLUGIN_A}: {A_CURTO} → {NOVO_CURTO}" in saida
@@ -366,7 +372,7 @@ def test_atualizar_motor_leva_motor_e_plugins(inst: Instalacao, capsys) -> None:
 
     assert inst.comandos == [
         [
-            *INICIO,
+            *_inicio(TAG_MOTOR_NOVA),
             f"{PACOTE_MOTOR}[{EXTRA}] @ git+{URL_MOTOR}@{TAG_MOTOR_NOVA}",
             ArgUv.WITH,
             f"{PLUGIN_A} @ git+{URL_A}@{COMMIT_NOVO}",
@@ -427,7 +433,7 @@ def test_falha_do_uv_imprime_comando_manual(inst: Instalacao, capsys) -> None:
         main([COMANDO_PLUGIN, AcaoPlugin.REMOVER, PLUGIN_A])
 
     assert saiu.value.code == 1
-    assert shlex.join([*INICIO, LINHA_MOTOR]) in capsys.readouterr().err
+    assert shlex.join([*_inicio(), LINHA_MOTOR]) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -607,7 +613,7 @@ def test_plugin_do_repo_do_motor_instala_na_tag_do_motor(inst: Instalacao) -> No
 
     assert inst.comandos == [
         [
-            *INICIO,
+            *_inicio(),
             LINHA_MOTOR,
             ArgUv.WITH,
             f"{PLUGIN_A} @ git+{URL_A}@{COMMIT_A}",
@@ -652,7 +658,7 @@ def test_atualizar_motor_leva_plugins_do_repo_a_mesma_tag(inst: Instalacao) -> N
 
     assert inst.comandos == [
         [
-            *INICIO,
+            *_inicio(TAG_MOTOR_NOVA),
             f"{PACOTE_MOTOR}[{EXTRA}] @ git+{URL_MOTOR}@{TAG_MOTOR_NOVA}",
             ArgUv.WITH,
             LINHA_JIRA.format(ref=TAG_MOTOR_NOVA),
@@ -670,7 +676,7 @@ def test_atualizar_motor_em_dia_alinha_plugin_do_repo_a_tag_do_motor(
     main([COMANDO_ATUALIZAR_MOTOR])
 
     assert inst.comandos == [
-        [*INICIO, LINHA_MOTOR, ArgUv.WITH, LINHA_JIRA.format(ref=TAG_MOTOR)]
+        [*_inicio(), LINHA_MOTOR, ArgUv.WITH, LINHA_JIRA.format(ref=TAG_MOTOR)]
     ]
 
 

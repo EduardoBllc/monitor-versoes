@@ -10,6 +10,8 @@ set -eu
 
 URL_REPO="https://github.com/EduardoBllc/monitor-versoes"
 URL_WINDOWS="$URL_REPO#windows"
+# As versões do uv.lock da tag (motor/instalacao.py: ARQUIVO_RESTRICOES); o `uv tool install` ignora o lock.
+URL_RAW="https://raw.githubusercontent.com/EduardoBllc/monitor-versoes"
 URL_INSTALADOR_UV="https://astral.sh/uv/install.sh"
 PACOTE="monitor-versoes"
 EXECUTAVEL="monitor-versoes"
@@ -142,7 +144,7 @@ desinstalar() {
 
 reinstalar() {
 	linha="$(uv tool list --show-with --show-extras 2>/dev/null </dev/null | grep "^$PACOTE " || true)"
-	uv tool install --reinstall "$REQUISITO" </dev/null || falha "uv tool install --reinstall falhou"
+	uv tool install --reinstall -c "$RESTRICOES" "$REQUISITO" </dev/null || falha "uv tool install --reinstall falhou"
 	ok "monitor-versoes reinstalado em $tag"
 	reiniciar_servico
 	plugins="$(printf '%s\n' "$linha" | sed -n 's/.*\[with: \([^]]*\)\].*/\1/p')"
@@ -195,12 +197,13 @@ instalar() {
 	tag="v$tag"
 	ok "última release: $tag"
 	REQUISITO="$PACOTE @ git+$URL_REPO@$tag"
+	RESTRICOES="$URL_RAW/$tag/restricoes.txt"
 
 	motor_do_uv || falha "o uv não respondeu a \`uv tool dir --bin\`; confira a instalação dele ($URL_INSTALADOR_UV)"
 	BIN_UV="$(dirname "$MOTOR")"
 
 	if [ ! -x "$MOTOR" ]; then
-		uv tool install "$REQUISITO" </dev/null || falha "uv tool install falhou"
+		uv tool install -c "$RESTRICOES" "$REQUISITO" </dev/null || falha "uv tool install falhou"
 		ok "monitor-versoes $tag instalado"
 		reiniciar_servico
 	else

@@ -11,6 +11,7 @@ from motor.config_edicao import GrupoPlugin
 from motor.errors import ErroDeEntrada, OrigemRecusada
 from motor.instalacao import (
     ARQUIVO_REGISTRO,
+    ARQUIVO_RESTRICOES,
     PACOTE_MOTOR,
     UV,
     ArgUv,
@@ -26,6 +27,7 @@ from motor.instalacao import (
     plugins_instalados,
     registro_de_json,
     registro_para_json,
+    restricoes_do_motor,
 )
 
 URL_MOTOR = "https://github.com/EduardoBllc/monitor-versoes"
@@ -33,6 +35,7 @@ PLUGIN = "monitor-versoes-extra"
 URL_PLUGIN = "https://github.com/EduardoBllc/monitor-versoes-extra"
 TAG = "v0.2.0"
 SUBDIR_JIRA = "plugins/jira"
+RAW_MOTOR = "https://raw.githubusercontent.com/EduardoBllc/monitor-versoes"
 EXTRAS = ("anthropic", "dev")
 
 # Formato real do `uv tool install`: a revisão vai na própria URL, em `?rev=`.
@@ -56,6 +59,8 @@ def test_registro_ida_e_volta_preserva_extra_e_plugins(tmp_path: Path) -> None:
         ArgUv.INSTALL,
         ArgUv.REINSTALL,
         ArgUv.NO_SOURCES,
+        ArgUv.CONSTRAINTS,
+        f"{RAW_MOTOR}/{TAG}/{ARQUIVO_RESTRICOES}",
         f"{PACOTE_MOTOR}[anthropic] @ git+{URL_MOTOR}@{TAG}",
         ArgUv.WITH,
         f"{PLUGIN} @ git+{URL_PLUGIN}",
@@ -184,6 +189,8 @@ python = "3.12"
         ArgUv.NO_SOURCES,
         ArgUv.PYTHON,
         "3.12",
+        ArgUv.CONSTRAINTS,
+        f"{RAW_MOTOR}/{TAG}/{ARQUIVO_RESTRICOES}",
         f"{PACOTE_MOTOR} @ git+{URL_MOTOR}@{TAG}",
         ArgUv.WITH,
         f"mono @ git+{URL_PLUGIN}@{TAG}#subdirectory=sub/pk",
@@ -266,3 +273,29 @@ def test_registro_ida_e_volta_em_json(tmp_path: Path) -> None:
         ),
     )
     assert registro_de_json(registro_para_json(reg)) == reg
+
+
+@pytest.mark.parametrize(
+    ("git", "ref", "esperado"),
+    [
+        (URL_MOTOR, TAG, f"{RAW_MOTOR}/{TAG}/{ARQUIVO_RESTRICOES}"),
+        (f"{URL_MOTOR}.git", None, f"{RAW_MOTOR}/HEAD/{ARQUIVO_RESTRICOES}"),
+        ("https://gitlab.com/exemplo/monitor-versoes", TAG, None),
+    ],
+)
+def test_restricoes_do_motor_no_github_vem_da_ref(
+    git: str, ref: str | None, esperado: str | None
+) -> None:
+    assert restricoes_do_motor(Requisito(PACOTE_MOTOR, git=git, ref=ref)) == esperado
+
+
+def test_restricoes_do_motor_local_vem_da_pasta(tmp_path: Path) -> None:
+    pasta = Requisito(PACOTE_MOTOR, diretorio=str(tmp_path))
+    repo = Requisito(PACOTE_MOTOR, git=tmp_path.as_uri(), ref=TAG)
+    assert restricoes_do_motor(pasta) is None
+    assert restricoes_do_motor(repo) is None
+
+    (tmp_path / ARQUIVO_RESTRICOES).write_text("")
+
+    assert restricoes_do_motor(pasta) == str(tmp_path / ARQUIVO_RESTRICOES)
+    assert restricoes_do_motor(repo) == str(tmp_path / ARQUIVO_RESTRICOES)
