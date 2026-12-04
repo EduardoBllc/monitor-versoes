@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.10.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.9.1...v0.10.0) (2026-12-04)
+
+
+### Novidades
+
+* botão de atualizar na web, com agendamento e trava das ações ([#268](https://github.com/EduardoBllc/monitor-versoes/issues/268)) ([c6ff60b](https://github.com/EduardoBllc/monitor-versoes/commit/c6ff60be65490ad64b867d98feeb4fc3d024c289))
+* marcar chamado sem commits como sem entrega ([#280](https://github.com/EduardoBllc/monitor-versoes/issues/280)) ([5c91ac5](https://github.com/EduardoBllc/monitor-versoes/commit/5c91ac5f8b99a003266008a7bc4f16ebfb6523ae))
+* **web:** indicador de carregamento em "Sugerir blocos abertos" ([#275](https://github.com/EduardoBllc/monitor-versoes/issues/275)) ([784e3ee](https://github.com/EduardoBllc/monitor-versoes/commit/784e3ee4b04b4c5533b210d92d3c80af1b99ca04))
+
+
+### Correções
+
+* instalador e motor instalam as versões do uv.lock ([#282](https://github.com/EduardoBllc/monitor-versoes/issues/282)) ([21a42a0](https://github.com/EduardoBllc/monitor-versoes/commit/21a42a0dd3cd82c430a346bb003ae89f003c50e3))
+* pick aberto não trava a versão depois de reiniciar o daemon ([#267](https://github.com/EduardoBllc/monitor-versoes/issues/267)) ([780302c](https://github.com/EduardoBllc/monitor-versoes/commit/780302c3fae55dc4260e27579f32b246c7f94700))
+* **web:** veredito da versão mostra só o que derruba o verde ([#279](https://github.com/EduardoBllc/monitor-versoes/issues/279)) ([1e74e85](https://github.com/EduardoBllc/monitor-versoes/commit/1e74e85bef375459bffb42f750966e5fba898f32))
+
 ## [0.9.1](https://github.com/EduardoBllc/monitor-versoes/compare/v0.9.0...v0.9.1) (2026-12-03)
 
 
