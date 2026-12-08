@@ -160,17 +160,7 @@ def reconciliar(
         ch for ch, tt in alvo.tasks.items() if not tt.commits and ch not in sem_entrega
     )
 
-    verde = (
-        not novas
-        and not removidas
-        and estado_integro
-        and not faltantes
-        and not sem_commits
-        and not alvo.ambiguas
-    )
-
-    return VersionStatus(
-        verde=verde,
+    status = VersionStatus(
         tasks_novas=novas,
         tasks_removidas=removidas,
         tasks_ambiguas=list(alvo.ambiguas),
@@ -183,3 +173,34 @@ def reconciliar(
         conflito_causado_por=dict(fatos.conflito_causado_por),
         tasks_sem_commits=sem_commits,
     )
+    return replace(status, verde=verde(status))
+
+
+def verde(s: VersionStatus) -> bool:
+    return (
+        not s.tasks_novas
+        and not s.tasks_removidas
+        and s.estado_integro
+        and not s.faltantes
+        and not s.tasks_sem_commits
+        and not s.tasks_ambiguas
+    )
+
+
+def com_lote_aplicado(s: VersionStatus) -> VersionStatus:
+    """O que o `verificar` diria logo depois de o lote aplicar todos os faltantes.
+
+    Os faltantes passam a presentes. Escopo novo ou removido zera: a verificação
+    que produziu `s` já regravou as atribuições com o alvo dela. O resto o lote
+    não muda — ele só adiciona história.
+    """
+    aplicado = replace(
+        s,
+        tasks_novas=[],
+        tasks_removidas=[],
+        faltantes=[],
+        ancestrais=[*s.ancestrais, *s.faltantes],
+        conflitantes=[],
+        conflito_causado_por={},
+    )
+    return replace(aplicado, verde=verde(aplicado))

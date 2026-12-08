@@ -18,6 +18,7 @@ import { Metodo, api } from "../../api/cliente";
 import { EstadoChamado } from "../../api/enums";
 import type { ChamadoConsultado, VersionStatus } from "../../api/tipos";
 import { notificarErro } from "../../componentes/notificar";
+import { useOperacoes } from "../../operacoes/OperacoesProvider";
 import { plural } from "../../plural";
 import { FONTE_MONO, TAMANHO_HASH } from "../../tema";
 import { chaveChamados } from "../../versoes";
@@ -62,6 +63,7 @@ function SemEntrega({
   chamado: ChamadoVisto;
 }): JSX.Element {
   const cliente = useQueryClient();
+  const operacoes = useOperacoes();
   const [motivo, setMotivo] = useState("");
   const url = `/api/repos/${encodeURIComponent(repo)}/versoes/${encodeURIComponent(versao)}/chamados/${encodeURIComponent(chamado.chamado)}/sem-entrega`;
   const gravar = useMutation({
@@ -69,7 +71,11 @@ function SemEntrega({
       marcar
         ? api<null>(Metodo.POST, url, { motivo })
         : api<null>(Metodo.DELETE, url),
-    onSuccess: () => setMotivo(""),
+    onSuccess: () => {
+      setMotivo("");
+      // A marca muda o veredito gravado: sem verificar, a versão seguia com pendências.
+      operacoes.verificar(repo, versao, false);
+    },
     onError: notificarErro,
     onSettled: () =>
       cliente.invalidateQueries({ queryKey: chaveChamados(repo, versao) }),

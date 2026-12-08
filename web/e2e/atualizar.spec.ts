@@ -14,6 +14,8 @@ import {
   fecharDialogo,
   previaDoLote,
   resultadoAtualizacao,
+  Veredito,
+  vereditoDaPagina,
   vereditoVerde,
 } from "./tela";
 
@@ -35,8 +37,8 @@ test("atualizar aplica o lote com trailer e a versão fica verde", async ({
   await confirmarLote(page, versao);
   await expect(resultadoAtualizacao(page)).toBeVisible();
   await fecharDialogo(page);
-  await acao(page, Acao.VERIFICAR).click();
-  await expect(vereditoVerde(page)).toBeVisible();
+  // O lote regrava o veredito: fica verde sem verificar de novo.
+  await expect(vereditoDaPagina(page, Veredito.VERDE)).toBeVisible();
   expect(git(manifesto, manifesto.clone, "log", versao)).toContain(
     TRAILER_CHERRY_PICK,
   );
