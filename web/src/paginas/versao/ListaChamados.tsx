@@ -18,9 +18,9 @@ import { Metodo, api } from "../../api/cliente";
 import { EstadoChamado } from "../../api/enums";
 import type { ChamadoConsultado, VersionStatus } from "../../api/tipos";
 import { notificarErro } from "../../componentes/notificar";
+import { useOperacoes } from "../../operacoes/OperacoesProvider";
 import { plural } from "../../plural";
 import { FONTE_MONO, TAMANHO_HASH } from "../../tema";
-import { useOperacoes } from "../../operacoes/OperacoesProvider";
 import { chaveChamados } from "../../versoes";
 import {
   MotivoCommit,
