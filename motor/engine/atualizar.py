@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 
 from motor.domain.conflito import marcadores_restantes
+from motor.domain.reconcile import com_lote_aplicado
 from motor.domain.types import CommitRef, VersionStatus
 from motor.engine.deps import Deps
 from motor.engine.verificar import (
@@ -153,6 +154,28 @@ def _culpados_do_bloqueio(
     return culpados_do_conflito(ctx, commit, parent, arquivos, set())
 
 
+def _regravar_com_lote(
+    deps: Deps, versao: str, status: VersionStatus, *, aplicou: bool
+) -> None:
+    # O estado veio da verificacao em uso (carimbo valido ou nova), com a presenca
+    # de ANTES dos picks; regrava com o lote aplicado para o `estado` das
+    # atribuicoes refletir a realidade. Tarefa sem commit nenhum continua
+    # pendente: o lote nao entregou nada dela.
+    aplicadas = [
+        replace(a, estado="aplicado") if a.commits else a
+        for a in deps.estado.atribuicoes(deps.repo, versao)
+    ]
+    deps.estado.substituir_atribuicoes(deps.repo, versao, aplicadas)
+    # O carimbo é o veredito da web: sem regravar, a versão seguia com os
+    # faltantes de antes do lote. O tip fica o de antes: os picks invalidam o
+    # carimbo como cache (docs/decisoes/025-reaproveitamento-da-verificacao.md).
+    carimbo = deps.estado.verificacao(deps.repo, versao)
+    if carimbo is not None and aplicou:
+        deps.estado.gravar_verificacao(
+            deps.repo, versao, replace(carimbo, status=com_lote_aplicado(status))
+        )
+
+
 def atualizar(deps: Deps, versao: str) -> AtualizarResult:
     """Aplica os commits faltantes na ordem do grafo
     (docs/decisoes/014-ordem-de-aplicacao-pelo-grafo.md).
@@ -228,15 +251,7 @@ def _atualizar(deps: Deps, versao: str, *, retomou: bool) -> AtualizarResult:
         aplicados.append(c)
     logger.debug("cherry-pick de %d commits: %.3fs", len(faltam), time.monotonic() - t)
 
-    # O estado veio da verificacao em uso (carimbo valido ou nova), com a presenca
-    # de ANTES dos picks; regrava com o lote aplicado para o `estado` das
-    # atribuicoes refletir a realidade. Tarefa sem commit nenhum continua
-    # pendente: o lote nao entregou nada dela.
-    aplicadas = [
-        replace(a, estado="aplicado") if a.commits else a
-        for a in deps.estado.atribuicoes(deps.repo, versao)
-    ]
-    deps.estado.substituir_atribuicoes(deps.repo, versao, aplicadas)
+    _regravar_com_lote(deps, versao, status, aplicou=bool(aplicados or vazios))
 
     # publica so apos o lote fechar sem conflito (branch remota trava o
     # rebuild, docs/decisoes/010-travas-publicada-e-liberada.md) -

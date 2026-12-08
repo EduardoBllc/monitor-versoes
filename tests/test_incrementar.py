@@ -178,6 +178,10 @@ def test_atualizar_nao_marca_como_aplicada_tarefa_sem_commit():
     # o operador ficar sabendo e o resultado levar essa secao ate o terminal.
     assert resultado.status_versao is not None
     assert resultado.status_versao.tasks_sem_commits == ["999999"]
+    gravada = estado.verificacao("r", "13.7.0")
+    assert gravada is not None
+    assert not gravada.status.verde, "o lote nao entrega o chamado sem commit"
+    assert gravada.status.faltantes == []
 
 
 def test_atualizar_bloqueia_com_suspeita_de_conteudo():
@@ -792,6 +796,21 @@ def test_atualizar_reaproveita_verificacao_recente():
     assert resultado.reaproveitada_de == D
     assert resultado.status == AtualizarStatus.DONE
     assert [x.hash_origem for x in resultado.aplicados] == ["a0"]
+
+
+def test_atualizar_regrava_o_veredito_com_o_lote_aplicado():
+    """O carimbo é o veredito que a web mostra: sem regravar, a versão seguia com
+    os faltantes de antes do lote até alguém verificar de novo."""
+    c = _cenario()
+    verificar(c.deps, "13.7.0")
+    c.hora = D + UM_MINUTO
+
+    atualizar(c.deps, "13.7.0")
+
+    gravada = c.estado.verificacao("r", "13.7.0")
+    assert gravada is not None
+    assert gravada.status.verde, gravada.status
+    assert [x.hash_origem for x in gravada.status.ancestrais] == ["a0"]
 
 
 def test_atualizar_verifica_de_novo_apos_cinco_minutos():

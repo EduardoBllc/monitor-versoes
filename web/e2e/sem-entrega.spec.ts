@@ -1,14 +1,13 @@
 import { RecursoApi, expect, rotaApi, test } from "./fixtures";
 import { PapelVersao } from "./papeis";
 import {
-  Acao,
   abrir,
-  acao,
   desmarcarSemEntrega,
   expandirChamado,
   fecharDialogo,
   marcarSemEntrega,
   motivoSemEntrega,
+  vereditoPendencias,
   vereditoVerde,
 } from "./tela";
 
@@ -19,7 +18,7 @@ interface Chamado {
   sem_entrega: string | null;
 }
 
-test("marcar sem entrega deixa a versão verde e desfazer tira a marca", async ({
+test("marcar sem entrega verifica e deixa a versão verde; desfazer tira a marca", async ({
   page,
   manifesto,
   request,
@@ -37,15 +36,16 @@ test("marcar sem entrega deixa a versão verde e desfazer tira a marca", async (
 
   await marcarSemEntrega(page, chamado, MOTIVO);
 
-  await expect(motivoSemEntrega(page, MOTIVO)).toBeVisible();
-  expect(await marca()).toBe(MOTIVO);
-  await acao(page, Acao.VERIFICAR).click();
+  // A marca dispara a verificação: o veredito sai verde sem clicar em Verificar.
   await expect(vereditoVerde(page)).toBeVisible();
   await fecharDialogo(page);
-
+  expect(await marca()).toBe(MOTIVO);
   await expandirChamado(page, chamado);
+  await expect(motivoSemEntrega(page, MOTIVO)).toBeVisible();
+
   await desmarcarSemEntrega(page);
 
-  await expect(motivoSemEntrega(page, MOTIVO)).toBeHidden();
+  await expect(vereditoPendencias(page)).toBeVisible();
+  await fecharDialogo(page);
   expect(await marca()).toBeNull();
 });
