@@ -167,12 +167,19 @@ def _regravar_com_lote(
     ]
     deps.estado.substituir_atribuicoes(deps.repo, versao, aplicadas)
     # O carimbo é o veredito da web: sem regravar, a versão seguia com os
-    # faltantes de antes do lote. O tip fica o de antes: os picks invalidam o
-    # carimbo como cache (docs/decisoes/025-reaproveitamento-da-verificacao.md).
+    # faltantes de antes do lote. A hora é a do lote, de quando vale o veredito;
+    # o tip fica o de antes, e os picks seguem invalidando o carimbo como cache
+    # (docs/decisoes/025-reaproveitamento-da-verificacao.md).
     carimbo = deps.estado.verificacao(deps.repo, versao)
     if carimbo is not None and aplicou:
         deps.estado.gravar_verificacao(
-            deps.repo, versao, replace(carimbo, status=com_lote_aplicado(status))
+            deps.repo,
+            versao,
+            replace(
+                carimbo,
+                verificado_em=deps.agora(),
+                status=com_lote_aplicado(status),
+            ),
         )
 
 

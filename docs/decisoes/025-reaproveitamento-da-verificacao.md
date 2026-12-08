@@ -27,6 +27,13 @@ o lote de novo. O carimbo **vale só se as quatro condições** se cumprem:
   trocá-las é o operador pedindo outro lote, não mudança externa, e por isso nunca
   reaproveita.
 
+**O carimbo é também o veredito que a web mostra.** Por isso o `atualizar`, ao fechar um
+lote que aplicou commits, regrava o status dele com o lote aplicado: os faltantes passam a
+presentes e o escopo novo ou removido zera, porque a verificação que gerou o status já
+regravou as atribuições. A hora passa a ser a do lote, mas o tip continua o de antes dos
+picks: esse status não saiu de varredura nenhuma e não pode ser reaproveitado, e o tip
+diferente garante isso.
+
 **O carimbo é cache**, descartável como o resto do estado
 ([004](004-estado-descartavel.md)): `reconstruir-estado` não o toca. `--auditar` e o
 snapshot de versão liberada não o gravam.

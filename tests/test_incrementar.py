@@ -811,6 +811,7 @@ def test_atualizar_regrava_o_veredito_com_o_lote_aplicado():
     assert gravada is not None
     assert gravada.status.verde, gravada.status
     assert [x.hash_origem for x in gravada.status.ancestrais] == ["a0"]
+    assert gravada.verificado_em == c.hora, "o verde vale da hora do lote"
 
 
 def test_atualizar_verifica_de_novo_apos_cinco_minutos():
