@@ -22,6 +22,7 @@ from motor.domain.types import (
     VersionStatus,
 )
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
+from motor.errors import MotorError
 from motor.operacoes import (
     ChamadoIndexado,
     RepoOption,
@@ -29,6 +30,7 @@ from motor.operacoes import (
     VerificacaoGravada,
     VersaoListada,
     VersionOption,
+    congelar_liberadas,
     descobrir_repos,
     descobrir_versoes,
     indice_de_chamados,
@@ -39,6 +41,7 @@ from motor.operacoes import (
 )
 from motor.ports import GitRepo
 from motor.progresso import Progresso, SlotProgresso
+from motor.services.catalogo import Catalogo
 from motor.services.versionamento import versionamento_padrao
 from tests.config_repos import secao_repo
 from tests.fontes_falsas import FonteFixa
@@ -491,6 +494,10 @@ def test_listar_versoes_repo_gravadas_nao_faz_fetch(monkeypatch, tmp_path, xdg_i
 
 
 class GitComDataDaTag(GitCatalogoFake):
+    def listar_tags(self) -> list[str]:
+        # 13.7.0: liberada que o estado não conhece e que fica fora dele.
+        return [*super().listar_tags(), "13.7.0"]
+
     def resolve_ref(self, ref: str) -> str:
         return ref
 
@@ -534,6 +541,24 @@ def test_listar_versoes_repo_com_fetch_congela_a_liberada(
         (ABERTA, False),
         (LIBERADA, True),
         ("13.8.0", True),
+    ]
+
+
+class GitComTagSolta(GitComDataDaTag):
+    def resolve_ref(self, ref: str) -> str:
+        raise MotorError(f"{ref} não resolve para commit")
+
+
+def test_congelar_liberadas_pula_tag_que_nao_resolve():
+    estado = FakeEstado()
+    estado.garantir_repo(REPO_ESTADO)
+    estado.registrar_versao(REPO_ESTADO, VersaoInfo(numero=LIBERADA))
+    catalogo = Catalogo(cast(GitRepo, GitComTagSolta()), versionamento_padrao())
+
+    congelar_liberadas(estado, REPO_ESTADO, catalogo)
+
+    assert versoes_gravadas(estado, REPO_ESTADO, versionamento_padrao()) == [
+        VersionOption(LIBERADA, False)
     ]
 
 

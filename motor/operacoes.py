@@ -257,14 +257,23 @@ def congelar_liberadas(estado: EstadoRepo, repo: str, catalogo: Catalogo) -> Non
 
     Sem isto, a versão liberada depois do último `verificar` segue aberta na
     lista gravada: ninguém mais a verifica, e o estado nunca se corrige (#289).
-    Versão que o estado não conhece fica de fora, como no `verificar`.
+    Versão que o estado não conhece fica de fora, como no `verificar`. Tag que
+    não resolve (tag anotada solta) só deixa a versão sem congelar: a listagem
+    é leitura e não derruba a home por isso; o próximo `verificar` falha alto.
     """
     try:
         abertas = [v.numero for v in estado.versoes(repo) if v.liberada_em is None]
     except NaoEncontrado:
         return
     liberadas = catalogo.liberadas()
-    novas = {n: catalogo.data_liberacao(n) for n in abertas if n in liberadas}
+    novas: dict[str, datetime.datetime] = {}
+    for numero in abertas:
+        if numero not in liberadas:
+            continue
+        try:
+            novas[numero] = catalogo.data_liberacao(numero)
+        except MotorError:
+            continue
     if novas:
         estado.marcar_liberadas(repo, novas)
 
