@@ -31,7 +31,10 @@ próprio processo.
   `atualizar` (inclusive continuar e abortar), a prévia, o `verificar` sem `--auditar` e a
   execução de uma inscrição. Ficam de fora `consulta`, `verificar --auditar`,
   `reconstruir-estado` e a listagem de versões: no máximo fazem `fetch`, que o git já
-  serializa nos refs, e uma colisão faz um deles falhar sem estado corrompido.
+  serializa nos refs, e uma colisão faz um deles falhar sem estado corrompido. A listagem
+  com fetch também grava `liberada_em` nas versões que achou liberadas; isso dispensa o lock
+  porque a escrita é idempotente e o congelamento é imposto pelo banco
+  ([011](011-congelamento-no-banco.md)).
 - **O segundo não espera.** Esperar deixaria um front-end parado sem dizer por quê, e uma
   inscrição empilhada atrás de um conflito à espera do operador. CLI, TUI e daemon recusam na
   hora com `RepoOcupado`, um erro do operador com o pid de quem segura; o daemon responde
