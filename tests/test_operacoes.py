@@ -490,6 +490,53 @@ def test_listar_versoes_repo_gravadas_nao_faz_fetch(monkeypatch, tmp_path, xdg_i
     assert listadas == [VersaoListada(ABERTA, False, None, None)]
 
 
+class GitComDataDaTag(GitCatalogoFake):
+    def resolve_ref(self, ref: str) -> str:
+        return ref
+
+    def commit_meta(self, hash: str) -> CommitRef:
+        return CommitRef(hash_origem=hash, commit_date=QUANDO)
+
+
+def test_listar_versoes_repo_com_fetch_congela_a_liberada(
+    monkeypatch, tmp_path, xdg_isolado
+):
+    """Sem isso a lista gravada mostra como aberta a versão liberada depois do
+    último verificar, até o fetch chegar (#289)."""
+    checkout = _checkout(tmp_path, REPO_ESTADO)
+    _registrar_repo(xdg_isolado, REPO_ESTADO, checkout)
+    monkeypatch.setattr(
+        operacoes, "new_git_subprocess", lambda *_, **__: GitComDataDaTag()
+    )
+    ja_gravada = QUANDO - datetime.timedelta(days=30)
+    with montagem.abrir_sessao() as sessao:
+        estado = Estado(sessao=sessao)
+        estado.garantir_repo(REPO_ESTADO)
+        # 13.9.0 tem tag e o estado ainda a dá por aberta; 13.8.0 já foi congelada.
+        for numero in (LIBERADA, ABERTA, "13.8.0"):
+            estado.registrar_versao(REPO_ESTADO, VersaoInfo(numero=numero))
+        estado.marcar_liberadas(REPO_ESTADO, {"13.8.0": ja_gravada})
+    repo = RepoOption(nome=REPO_ESTADO, caminho=str(checkout))
+
+    operacoes.listar_versoes_repo(repo, False)
+
+    with montagem.abrir_sessao() as sessao:
+        datas = {
+            v.numero: v.liberada_em for v in Estado(sessao=sessao).versoes(REPO_ESTADO)
+        }
+    assert datas == {
+        LIBERADA: QUANDO,
+        ABERTA: None,
+        "13.8.0": ja_gravada,
+    }
+    gravadas = operacoes.listar_versoes_repo(repo, True)
+    assert [(v.numero, v.liberada) for v in gravadas] == [
+        (ABERTA, False),
+        (LIBERADA, True),
+        ("13.8.0", True),
+    ]
+
+
 def test_verificacao_gravada_devolve_o_status():
     estado = _estado_com_versoes()
     status = VersionStatus(verde=True, ancestrais=_commits(1))

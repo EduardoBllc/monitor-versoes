@@ -233,14 +233,40 @@ def descobrir_versoes(
     *,
     progresso: RelatorProgresso = silencioso,
 ) -> list[VersionOption]:
+    return _opcoes(_catalogo_atualizado(git, versionamento, progresso))
+
+
+def _catalogo_atualizado(
+    git: GitRepo, versionamento: Versionamento, progresso: RelatorProgresso
+) -> Catalogo:
     progresso(Progresso("buscando refs do origin"))
     git.fetch("origin")
-    catalogo = Catalogo(git, versionamento)
+    return Catalogo(git, versionamento)
+
+
+def _opcoes(catalogo: Catalogo) -> list[VersionOption]:
     liberadas = catalogo.liberadas()
-    return [
-        VersionOption(numero, numero in liberadas)
-        for numero in reversed(_desde_o_piso(versionamento, catalogo.existentes()))
-    ]
+    numeros = _desde_o_piso(catalogo.versionamento, catalogo.existentes())
+    return [VersionOption(numero, numero in liberadas) for numero in reversed(numeros)]
+
+
+def congelar_liberadas(estado: EstadoRepo, repo: str, catalogo: Catalogo) -> None:
+    """Grava `liberada_em` nas versões do estado que o critério já dá por
+    liberadas, com a data do repositório, como o `verificar` faz
+    (docs/decisoes/011-congelamento-no-banco.md).
+
+    Sem isto, a versão liberada depois do último `verificar` segue aberta na
+    lista gravada: ninguém mais a verifica, e o estado nunca se corrige (#289).
+    Versão que o estado não conhece fica de fora, como no `verificar`.
+    """
+    try:
+        abertas = [v.numero for v in estado.versoes(repo) if v.liberada_em is None]
+    except NaoEncontrado:
+        return
+    liberadas = catalogo.liberadas()
+    novas = {n: catalogo.data_liberacao(n) for n in abertas if n in liberadas}
+    if novas:
+        estado.marcar_liberadas(repo, novas)
 
 
 def _desde_o_piso(versionamento: Versionamento, numeros: list[str]) -> list[str]:
@@ -347,11 +373,16 @@ def listar_versoes_repo(
 ) -> list[VersaoListada]:
     if repo.caminho is None:
         return []
-    opcoes = None if gravadas else versoes_do_repo(repo, progresso=progresso)
+    versionamento = versionamento_do_repo(repo)
+    if gravadas:
+        with abrir_estado() as estado:
+            opcoes = versoes_gravadas(estado, repo.nome, versionamento)
+            return listar(estado, repo.nome, opcoes)
+    git = new_git_subprocess(repo.caminho, progresso=progresso)
+    catalogo = _catalogo_atualizado(git, versionamento, progresso)
     with abrir_estado() as estado:
-        if opcoes is None:
-            opcoes = versoes_gravadas(estado, repo.nome, versionamento_do_repo(repo))
-        return listar(estado, repo.nome, opcoes)
+        congelar_liberadas(estado, repo.nome, catalogo)
+        return listar(estado, repo.nome, _opcoes(catalogo))
 
 
 def verificacao_gravada(
