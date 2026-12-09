@@ -30,7 +30,6 @@ from motor.operacoes import (
     VerificacaoGravada,
     VersaoListada,
     VersionOption,
-    congelar_liberadas,
     descobrir_repos,
     descobrir_versoes,
     indice_de_chamados,
@@ -41,7 +40,6 @@ from motor.operacoes import (
 )
 from motor.ports import GitRepo
 from motor.progresso import Progresso, SlotProgresso
-from motor.services.catalogo import Catalogo
 from motor.services.versionamento import versionamento_padrao
 from tests.config_repos import secao_repo
 from tests.fontes_falsas import FonteFixa
@@ -549,17 +547,25 @@ class GitComTagSolta(GitComDataDaTag):
         raise MotorError(f"{ref} não resolve para commit")
 
 
-def test_congelar_liberadas_pula_tag_que_nao_resolve():
-    estado = FakeEstado()
-    estado.garantir_repo(REPO_ESTADO)
-    estado.registrar_versao(REPO_ESTADO, VersaoInfo(numero=LIBERADA))
-    catalogo = Catalogo(cast(GitRepo, GitComTagSolta()), versionamento_padrao())
+def test_listar_versoes_repo_com_fetch_pula_tag_que_nao_resolve(
+    monkeypatch, tmp_path, xdg_isolado
+):
+    """A listagem é leitura: tag solta deixa a versão sem congelar, não derruba a home."""
+    checkout = _checkout(tmp_path, REPO_ESTADO)
+    _registrar_repo(xdg_isolado, REPO_ESTADO, checkout)
+    monkeypatch.setattr(
+        operacoes, "new_git_subprocess", lambda *_, **__: GitComTagSolta()
+    )
+    with montagem.abrir_sessao() as sessao:
+        estado = Estado(sessao=sessao)
+        estado.garantir_repo(REPO_ESTADO)
+        estado.registrar_versao(REPO_ESTADO, VersaoInfo(numero=LIBERADA))
+    repo = RepoOption(nome=REPO_ESTADO, caminho=str(checkout))
 
-    congelar_liberadas(estado, REPO_ESTADO, catalogo)
+    operacoes.listar_versoes_repo(repo, False)
 
-    assert versoes_gravadas(estado, REPO_ESTADO, versionamento_padrao()) == [
-        VersionOption(LIBERADA, False)
-    ]
+    gravadas = operacoes.listar_versoes_repo(repo, True)
+    assert [(v.numero, v.liberada) for v in gravadas] == [(LIBERADA, False)]
 
 
 def test_verificacao_gravada_devolve_o_status():

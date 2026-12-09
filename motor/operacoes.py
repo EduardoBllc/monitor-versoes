@@ -250,7 +250,7 @@ def _opcoes(catalogo: Catalogo) -> list[VersionOption]:
     return [VersionOption(numero, numero in liberadas) for numero in reversed(numeros)]
 
 
-def congelar_liberadas(estado: EstadoRepo, repo: str, catalogo: Catalogo) -> None:
+def _congelar_liberadas(estado: EstadoRepo, repo: str, catalogo: Catalogo) -> None:
     """Grava `liberada_em` nas versões do estado que o critério já dá por
     liberadas, com a data do repositório, como o `verificar` faz
     (docs/decisoes/011-congelamento-no-banco.md).
@@ -390,7 +390,7 @@ def listar_versoes_repo(
     git = new_git_subprocess(repo.caminho, progresso=progresso)
     catalogo = _catalogo_atualizado(git, versionamento, progresso)
     with abrir_estado() as estado:
-        congelar_liberadas(estado, repo.nome, catalogo)
+        _congelar_liberadas(estado, repo.nome, catalogo)
         return listar(estado, repo.nome, _opcoes(catalogo))
 
 
