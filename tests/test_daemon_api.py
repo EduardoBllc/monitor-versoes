@@ -20,6 +20,7 @@ from monitor_versoes_bitbucket import Var as VarBitbucket
 import motor.daemon.app as app_daemon
 import motor.novidades as modulo_novidades
 import motor.operacoes as operacoes
+import motor.previstas as previstas_mod
 from motor.adapters.notificador.fake import FakeNotificador
 from motor.adapters.sugestao.fake import FakeProvedorSugestao
 from motor.config import (
@@ -1326,3 +1327,19 @@ def test_falha_do_notificador_nao_derruba_o_post(
 
     assert r.status_code == HTTPStatus.NO_CONTENT
     assert cliente.get(PREVISTAS).json() == ["15.0.0"]
+
+
+def test_listagem_com_fetch_sobrevive_a_falha_ao_gravar_previstas(
+    cliente: TestClient, amb: Ambiente, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cliente.post(f"{PREVISTAS}/15.0.0")
+    amb.versoes = [VersionOption("15.0.0", False), *amb.versoes]
+
+    def disco_cheio(caminho: Path, dados: object) -> None:
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(previstas_mod, "gravar_atomico", disco_cheio)
+
+    r = cliente.get(f"/api/repos/{REPO}/versoes")
+
+    assert r.status_code == HTTPStatus.OK

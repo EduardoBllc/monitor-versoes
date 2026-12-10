@@ -639,8 +639,9 @@ criação com o número preenchido. Nada é criado sozinho. O porquê:
 | `DELETE /api/repos/{repo}/versoes/previstas/{numero}` | retira; retirar a que não existe não é erro |
 | `GET /api/repos/{repo}/versoes/previstas` | lista as previstas do repo |
 
-`POST` e `DELETE` respondem `204`. Repo fora da config ou sem checkout responde `404`, e
-número inválido ou abaixo do piso responde `422`. A prevista some sozinha quando a versão
+`POST` e `DELETE` respondem `204`. Repo fora da config responde `404` nas três rotas, e o
+`POST` também responde `404` para repo sem checkout local. Número inválido responde `422`
+no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. A prevista some sozinha quando a versão
 passa a existir. Elas ficam em `~/.local/share/monitor-versoes/previstas.json`.
 
 O daemon só aceita o cabeçalho `Host: 127.0.0.1:<porta>` (ou `localhost:<porta>`). De um

@@ -262,7 +262,7 @@ def _podar_previstas(
         return
     try:
         previstas.podar(caminho, repo, [v.numero for v in lista])
-    except MotorError as erro:
+    except (MotorError, OSError) as erro:
         log.warning("limpeza das versões previstas falhou: %s", erro)
 
 
