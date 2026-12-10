@@ -11,10 +11,15 @@ import {
   versaoNoRepo,
 } from "./tela";
 
-test("a prevista aparece na home e no repo", async ({ page, manifesto }) => {
+test("a prevista aparece na home e no repo, e o Criar da home abre o modal com o número", async ({
+  page,
+  manifesto,
+}) => {
   await preverVersao(page, manifesto.repo, manifesto.versao_nova);
   await page.goto("/");
   await expect(previstaNaLista(page, manifesto.versao_nova)).toBeVisible();
+  await criarDaPrevista(page, manifesto.versao_nova).click();
+  await expect(numeroDaNovaVersao(page)).toHaveValue(manifesto.versao_nova);
   await abrir(page, manifesto.repo);
   await expect(previstaNaLista(page, manifesto.versao_nova)).toBeVisible();
 });

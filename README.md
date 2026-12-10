@@ -641,8 +641,9 @@ criação com o número preenchido. Nada é criado sozinho. O porquê:
 
 `POST` e `DELETE` respondem `204`. Repo fora da config responde `404` nas três rotas, e o
 `POST` também responde `404` para repo sem checkout local. Número inválido responde `422`
-no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. A prevista some sozinha quando a versão
-passa a existir. Elas ficam em `~/.local/share/monitor-versoes/previstas.json`.
+no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. A prevista some
+sozinha quando a versão passa a existir. Elas ficam em
+`~/.local/share/monitor-versoes/previstas.json`.
 
 O daemon só aceita o cabeçalho `Host: 127.0.0.1:<porta>` (ou `localhost:<porta>`). De um
 container no Docker Desktop ou no Colima, chame `http://host.docker.internal:<porta>` e mande
