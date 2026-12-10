@@ -625,6 +625,31 @@ versões em que o chamado está, e aparece com o motivo na lista de chamados. Ch
 commit não pode ser marcado; se ganhar commit depois, a marca deixa de valer. O veredito
 muda no próximo Verificar.
 
+### Versões previstas
+
+Um sistema externo, como o rastreador de tarefas, pode avisar o daemon de que uma versão
+vai existir antes de alguém criar a branch dela. A versão prevista gera uma notificação
+desktop e aparece no Início e na página do repositório com o botão **Criar**, que abre a
+criação com o número preenchido. Nada é criado sozinho. O porquê:
+[049](docs/decisoes/049-versoes-previstas-por-aviso-externo.md).
+
+| Rota | Efeito |
+| --- | --- |
+| `POST /api/repos/{repo}/versoes/previstas/{numero}` | registra e notifica; repetir não notifica de novo; versão que já existe é ignorada |
+| `DELETE /api/repos/{repo}/versoes/previstas/{numero}` | retira; retirar a que não existe não é erro |
+| `GET /api/repos/{repo}/versoes/previstas` | lista as previstas do repo |
+
+`POST` e `DELETE` respondem `204`. Repo fora da config ou sem checkout responde `404`, e
+número inválido ou abaixo do piso responde `422`. A prevista some sozinha quando a versão
+passa a existir. Elas ficam em `~/.local/share/monitor-versoes/previstas.json`.
+
+O daemon só aceita o cabeçalho `Host: 127.0.0.1:<porta>` (ou `localhost:<porta>`). De um
+container no Docker Desktop ou no Colima, chame `http://host.docker.internal:<porta>` e mande
+esse `Host`, por exemplo `curl -X POST -H 'Host: 127.0.0.1:8765'
+http://host.docker.internal:8765/api/repos/meu-repo/versoes/previstas/17.3.0`. No Docker Engine
+do Linux, o daemon escutando só em `127.0.0.1` não é alcançável do container
+([#285](https://github.com/EduardoBllc/monitor-versoes/issues/285)).
+
 ### Worktrees mantidas em disco
 
 Cada operação levanta a versão numa worktree em `<repo>-worktrees/`. `WORKTREES_MANTIDAS`
