@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.11.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.10.0...v0.11.0) (2026-12-10)
+
+
+### Novidades
+
+* versões previstas avisadas por sistema externo ([#292](https://github.com/EduardoBllc/monitor-versoes/issues/292)) ([da46be2](https://github.com/EduardoBllc/monitor-versoes/commit/da46be20e587fea2b56950abdd88d5695879ebbc))
+
+
+### Correções
+
+* home não mostra como abertas versões já liberadas ([#290](https://github.com/EduardoBllc/monitor-versoes/issues/290)) ([6db0f93](https://github.com/EduardoBllc/monitor-versoes/commit/6db0f93a3b12abf437c820f29871f27815103e43))
+* previstas respondem 404 em repo sem checkout ([#294](https://github.com/EduardoBllc/monitor-versoes/issues/294)) ([d370dbe](https://github.com/EduardoBllc/monitor-versoes/commit/d370dbe5e784fdd71115c7134ffa3bc2fee978e7))
+* veredito da versão atualiza depois de atualizar ou marcar sem entrega ([#287](https://github.com/EduardoBllc/monitor-versoes/issues/287)) ([0846e6d](https://github.com/EduardoBllc/monitor-versoes/commit/0846e6d89ff48e5edab8156c929eb7733ac08f35))
+
 ## [0.10.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.9.1...v0.10.0) (2026-12-04)
 
 
