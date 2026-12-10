@@ -117,6 +117,7 @@ def cliente(fakes: Fakes, clone: str, tmp_path: Path) -> TestClient:
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=tmp_path / "inscricoes.json",
+        previstas_em=tmp_path / "previstas.json",
         agendamento=fakes.agendamento(),
         execucoes=fakes.execucoes,
     )

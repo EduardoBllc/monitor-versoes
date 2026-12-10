@@ -18,5 +18,6 @@ if __name__ == "__main__":
         porta=PORTA_PADRAO,
         estaticos=PASTA_ESTATICOS,
         inscricoes_em=Path("inscricoes.json"),
+        previstas_em=Path("previstas.json"),
     )
     print(json.dumps(app.openapi(), ensure_ascii=False, indent=2))

@@ -20,6 +20,7 @@ from monitor_versoes_bitbucket import Var as VarBitbucket
 import motor.daemon.app as app_daemon
 import motor.novidades as modulo_novidades
 import motor.operacoes as operacoes
+from motor.adapters.notificador.fake import FakeNotificador
 from motor.adapters.sugestao.fake import FakeProvedorSugestao
 from motor.config import (
     CHAVE_CAMINHO,
@@ -110,6 +111,10 @@ class Ambiente:
         self.repos_indexados: list[str] = []
         self.resultado: VersionStatus | AtualizarResult = VersionStatus(verde=True)
         self.inscricoes = tmp_path / "inscricoes.json"
+        self.previstas = tmp_path / "previstas.json"
+        self.notificador = FakeNotificador()
+        self.locais = ["14.0.0"]
+        self.versionamento = ESCALONADO_COMPOSTA()
         self.erro_conflito: MotorError | None = None
         self.julgamentos: dict[str, JulgamentoOrfao] = {}
         self.erro_julgar: MotorError | None = None
@@ -182,7 +187,7 @@ class Ambiente:
             resolver_arquivo_conflito=resolver,
             reabrir_arquivo_conflito=reabrir,
             propor_resolucao=self.propor,
-            versionamento_repo=lambda repo: ESCALONADO_COMPOSTA(),
+            versionamento_repo=lambda repo: self.versionamento,
             listar_orfaos=self.listar_orfaos,
             julgar_orfao=self.julgar_orfao,
             marcar_sem_entrega=self.marcar_sem_entrega,
@@ -190,6 +195,7 @@ class Ambiente:
             listar_versoes=self.listar_versoes,
             verificacao_gravada=lambda repo, versao: self.gravada,
             indice_chamados=self.indice,
+            versoes_locais=lambda repo: self.locais,
         )
 
     def listar_versoes(self, repo: RepoOption, gravadas: bool) -> list[VersaoListada]:
@@ -247,6 +253,8 @@ def cliente(amb: Ambiente, tmp_path: Path) -> TestClient:
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=amb.inscricoes,
+        previstas_em=amb.previstas,
+        notificador=amb.notificador,
     )
     return TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
 
@@ -316,6 +324,7 @@ def test_operacao_em_repo_sem_checkout_da_404_com_mensagem_do_motor(
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=amb.inscricoes,
+        previstas_em=amb.previstas,
     )
     c = TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
     r = c.post(
@@ -513,6 +522,7 @@ def test_pendencias_guardam_o_bloqueio_depois_de_uma_verificacao(
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=amb.inscricoes,
+        previstas_em=amb.previstas,
     )
     c = TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
     c.post(f"/api/repos/{REPO}/versoes/{VERSAO}/atualizacao")
@@ -600,6 +610,7 @@ def test_erro_nas_leituras_segue_a_tabela(
         porta=PORTA,
         estaticos=amb.inscricoes.parent,
         inscricoes_em=amb.inscricoes,
+        previstas_em=amb.previstas,
     )
     # Só o erro não previsto é relançado (para o traceback ir ao log).
     r = TestClient(
@@ -652,6 +663,7 @@ def test_estatico_nao_sai_da_pasta(cliente: TestClient, tmp_path: Path) -> None:
         porta=PORTA,
         estaticos=pasta,
         inscricoes_em=tmp_path / "i.json",
+        previstas_em=tmp_path / "previstas.json",
     )
     c = TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
     resposta = c.get("/%2e%2e/segredo.txt")
@@ -1013,6 +1025,7 @@ def test_daemon_sobe_com_provedor_inexistente(
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=tmp_path / "inscricoes.json",
+        previstas_em=tmp_path / "previstas.json",
     )
     c = TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
     assert c.get("/api/repos").status_code == HTTPStatus.OK
@@ -1204,3 +1217,112 @@ def test_api_instalacao_com_registro_do_uv_ilegivel_vem_sem_novidades(
 
     assert r.status_code == HTTPStatus.OK
     assert r.json()["novidades"] == []
+
+
+PREVISTAS = f"/api/repos/{REPO}/versoes/previstas"
+
+
+def test_prever_grava_notifica_uma_vez_e_lista(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    for _ in range(2):
+        assert cliente.post(f"{PREVISTAS}/15.0.0").status_code == HTTPStatus.NO_CONTENT
+
+    assert amb.notificador.enviadas == [
+        (f"monitor-versoes {REPO}", "Versão 15.0.0 prevista: falta criar")
+    ]
+    assert cliente.get(PREVISTAS).json() == ["15.0.0"]
+
+
+def test_previstas_listadas_da_mais_nova_para_a_mais_antiga(
+    cliente: TestClient,
+) -> None:
+    for numero in ["15.9.0", "15.10.0"]:
+        cliente.post(f"{PREVISTAS}/{numero}")
+
+    assert cliente.get(PREVISTAS).json() == ["15.10.0", "15.9.0"]
+
+
+def test_prever_versao_existente_nao_grava_nem_notifica(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    r = cliente.post(f"{PREVISTAS}/14.0.0")
+
+    assert r.status_code == HTTPStatus.NO_CONTENT
+    assert cliente.get(PREVISTAS).json() == []
+    assert amb.notificador.enviadas == []
+
+
+@pytest.mark.parametrize(
+    ("numero", "piso"), [("nao-e-versao", None), ("15.0.0", "16.0.0")]
+)
+def test_prever_recusa_numero_invalido_e_abaixo_do_piso(
+    cliente: TestClient, amb: Ambiente, numero: str, piso: str | None
+) -> None:
+    amb.versionamento = replace(amb.versionamento, piso=piso)
+
+    r = cliente.post(f"{PREVISTAS}/{numero}")
+
+    assert r.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert r.json()["tipo"] == TipoErro.ENTRADA
+    assert amb.notificador.enviadas == []
+
+
+@pytest.mark.parametrize("repo", ["nao-existe", "sem-clone"])
+def test_prever_em_repo_desconhecido_ou_sem_checkout_da_404(
+    cliente: TestClient, repo: str
+) -> None:
+    r = cliente.post(f"/api/repos/{repo}/versoes/previstas/15.0.0")
+
+    assert r.status_code == HTTPStatus.NOT_FOUND
+
+
+def test_retirar_prevista_e_idempotente(cliente: TestClient) -> None:
+    cliente.post(f"{PREVISTAS}/15.0.0")
+
+    for _ in range(2):
+        r = cliente.delete(f"{PREVISTAS}/15.0.0")
+        assert r.status_code == HTTPStatus.NO_CONTENT
+    assert cliente.get(PREVISTAS).json() == []
+
+
+def test_numero_normalizado_no_post_e_no_delete(cliente: TestClient) -> None:
+    cliente.post(f"{PREVISTAS}/%2015.0.0")
+    assert cliente.get(PREVISTAS).json() == ["15.0.0"]
+
+    cliente.delete(f"{PREVISTAS}/15.0.0%20")
+    assert cliente.get(PREVISTAS).json() == []
+
+
+def test_listagem_com_fetch_poda_as_que_viraram_versao(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    cliente.post(f"{PREVISTAS}/15.0.0")
+    amb.versoes = [VersionOption("15.0.0", False), *amb.versoes]
+
+    cliente.get(f"/api/repos/{REPO}/versoes", params={"gravadas": True})
+    assert cliente.get(PREVISTAS).json() == ["15.0.0"]
+
+    cliente.get(f"/api/repos/{REPO}/versoes")
+    assert cliente.get(PREVISTAS).json() == []
+
+
+def test_listagem_com_fetch_sobrevive_a_previstas_corrompido(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    amb.previstas.write_text("{", encoding="utf-8")
+
+    r = cliente.get(f"/api/repos/{REPO}/versoes")
+
+    assert r.status_code == HTTPStatus.OK
+
+
+def test_falha_do_notificador_nao_derruba_o_post(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    amb.notificador.falhar = True
+
+    r = cliente.post(f"{PREVISTAS}/15.0.0")
+
+    assert r.status_code == HTTPStatus.NO_CONTENT
+    assert cliente.get(PREVISTAS).json() == ["15.0.0"]

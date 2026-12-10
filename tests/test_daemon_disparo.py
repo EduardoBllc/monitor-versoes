@@ -32,6 +32,7 @@ def test_daemon_dispara_inscricoes_enquanto_de_pe(tmp_path: Path) -> None:
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=tmp_path / "inscricoes.json",
+        previstas_em=tmp_path / "previstas.json",
         agendamento=agendamento,
     )
     ligar_disparo(app, disparou.set, agendamento, list)
@@ -91,6 +92,7 @@ def test_com_a_rodada_em_curso_agendar_nao_lanca(
         porta=PORTA,
         estaticos=tmp_path,
         inscricoes_em=tmp_path / "inscricoes.json",
+        previstas_em=tmp_path / "previstas.json",
         agendamento=agendamento,
     )
     cliente = TestClient(app, base_url=f"http://127.0.0.1:{PORTA}")
