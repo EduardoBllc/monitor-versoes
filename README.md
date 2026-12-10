@@ -200,7 +200,7 @@ Os caminhos mudam:
 | O quê | Windows | Linux e macOS |
 | --- | --- | --- |
 | `config.toml` central | `%APPDATA%\monitor-versoes\config.toml` | `~/.config/monitor-versoes/config.toml` |
-| estado, inscrições | `%LOCALAPPDATA%\monitor-versoes\` | `~/.local/share/monitor-versoes/` |
+| estado, inscrições, versões previstas | `%LOCALAPPDATA%\monitor-versoes\` | `~/.local/share/monitor-versoes/` |
 
 `XDG_CONFIG_HOME`, se definida, vale também no Windows. No TOML, escreva caminhos do Windows
 entre aspas simples, `caminho = 'C:\repos\app'`: entre aspas duplas, `\` é escape.
@@ -624,6 +624,33 @@ chamado na página da versão e use **Ignorar**). A marca vale para o repo, em t
 versões em que o chamado está, e aparece com o motivo na lista de chamados. Chamado com
 commit não pode ser marcado; se ganhar commit depois, a marca deixa de valer. O veredito
 muda no próximo Verificar.
+
+### Versões previstas
+
+Um sistema externo, como o rastreador de tarefas, pode avisar o daemon de que uma versão
+vai existir antes de alguém criar a branch dela. A versão prevista gera uma notificação
+desktop e aparece no Início e na página do repositório com o botão **Criar**, que abre a
+criação com o número preenchido. Nada é criado sozinho. O porquê:
+[049](docs/decisoes/049-versoes-previstas-por-aviso-externo.md).
+
+| Rota | Efeito |
+| --- | --- |
+| `POST /api/repos/{repo}/versoes/previstas/{numero}` | registra e notifica; repetir não notifica de novo; versão que já existe é ignorada |
+| `DELETE /api/repos/{repo}/versoes/previstas/{numero}` | retira; retirar a que não existe não é erro |
+| `GET /api/repos/{repo}/versoes/previstas` | lista as previstas do repo |
+
+`POST` e `DELETE` respondem `204`. Repo fora da config responde `404` nas três rotas, e o
+`POST` também responde `404` para repo sem checkout local. Número inválido responde `422`
+no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. Depois que a versão
+passa a existir, a prevista sai da lista na próxima listagem de versões com fetch (a web já a
+esconde antes). Elas ficam em `previstas.json`, no diretório de dados (ver [Windows](#windows)).
+
+O daemon só aceita o cabeçalho `Host: 127.0.0.1:<porta>` (ou `localhost:<porta>`). De um
+container no Docker Desktop ou no Colima, chame `http://host.docker.internal:<porta>` e mande
+esse `Host`, por exemplo `curl -X POST -H 'Host: 127.0.0.1:8765'
+http://host.docker.internal:8765/api/repos/meu-repo/versoes/previstas/17.3.0`. No Docker Engine
+do Linux, o daemon escutando só em `127.0.0.1` não é alcançável do container
+([#285](https://github.com/EduardoBllc/monitor-versoes/issues/285)).
 
 ### Worktrees mantidas em disco
 

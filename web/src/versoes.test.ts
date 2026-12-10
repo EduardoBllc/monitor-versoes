@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { VersaoListada } from "./api/tipos";
-import { emAberto, juntarVersoes } from "./versoes";
+import { emAberto, juntarVersoes, previstasPendentes } from "./versoes";
 
 const ABERTA = "1.1.0";
 const LIBERADA = "1.0.0";
@@ -57,4 +57,18 @@ it("verificação e atualização vêm da gravada, mais nova que o fetch", () =>
   const juntas = juntarVersoes([versao(ABERTA, false, DEPOIS)], [versao(ABERTA, false, ANTES)]);
   expect(juntas?.[0]?.atualizada_em).toBe(DEPOIS);
   expect(juntas?.[0]?.verificacao?.verificado_em).toBe(DEPOIS);
+});
+
+const PREVISTA = "17.3.0";
+const JA_CRIADA = "17.2.0";
+
+it("previstasPendentes esconde a prevista que já é versão", () => {
+  expect(previstasPendentes([PREVISTA, JA_CRIADA], [versao(JA_CRIADA, false)])).toEqual([
+    PREVISTA,
+  ]);
+});
+
+it("previstasPendentes sem as previstas é vazia, e sem as versões mostra todas", () => {
+  expect(previstasPendentes(undefined, [versao(JA_CRIADA, false)])).toEqual([]);
+  expect(previstasPendentes([PREVISTA], undefined)).toEqual([PREVISTA]);
 });

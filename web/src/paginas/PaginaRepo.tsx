@@ -9,6 +9,7 @@ import {
   TEXTO_NENHUMA_GRAVADA,
 } from "../componentes/LinhaVersao";
 import { ListaInscricoes } from "../componentes/ListaInscricoes";
+import { ListaPrevistas } from "../componentes/ListaPrevistas";
 import { ModalCriar } from "../componentes/ModalCriar";
 import { estaRodando } from "../execucoes";
 import { useOperacoes } from "../operacoes/OperacoesProvider";
@@ -21,6 +22,11 @@ const ITEM_LIBERADAS = "liberadas";
 export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
   const operacoes = useOperacoes();
   const [criando, setCriando] = useState(false);
+  const [numeroInicial, setNumeroInicial] = useState("");
+  const abrirCriacao = (numero: string) => {
+    setNumeroInicial(numero);
+    setCriando(true);
+  };
   const repos = useQuery(consultaRepos);
   const caminho = repos.data?.find((r) => r.nome === repo)?.caminho;
   // Repo fora da configuração (caminho undefined) consulta mesmo assim: a API responde o erro.
@@ -46,7 +52,7 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
           <span>
             <Button
               disabled={ocupado || caminho == null}
-              onClick={() => setCriando(true)}
+              onClick={() => abrirCriacao("")}
             >
               Nova versão
             </Button>
@@ -59,6 +65,14 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
       {erro && <Alert color="red">{erro.message}</Alert>}
       {versoes?.length === 0 && caminho !== null && (
         <Text c="dimmed">{TEXTO_NENHUMA_GRAVADA}</Text>
+      )}
+      {caminho != null && (
+        <ListaPrevistas
+          repo={repo}
+          versoes={versoes}
+          desabilitado={ocupado}
+          aoCriar={abrirCriacao}
+        />
       )}
       <ListaVersoes repo={repo} versoes={abertas} bloqueadas={bloqueadas} />
       {liberadas.length > 0 && (
@@ -76,6 +90,7 @@ export function PaginaRepo({ repo }: { repo: string }): JSX.Element {
         repo={repo}
         existentes={versoes?.map((v) => v.numero) ?? []}
         aberto={criando}
+        numeroInicial={numeroInicial}
         aoFechar={() => setCriando(false)}
         aoCriar={(numero) => operacoes.criar(repo, numero)}
       />

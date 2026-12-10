@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, replace
@@ -17,7 +18,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
-from motor import agendador
+from motor import agendador, previstas
 from motor import inscricoes as arquivo
 from motor.agendador import remover_agendador_antigo
 from motor.config import SECAO_REPOS
@@ -44,6 +45,7 @@ from motor.engine.consultar import ChamadoConsultado
 from motor.engine.orfaos import OrfaoDaVersao
 from motor.errors import ErroDeEntrada, MotorError, NaoEncontrado, RecusaDeInvariante
 from motor.instalacao import PluginInstalado, normalizar, plugins_instalados
+from motor.montagem import montar_notificador
 from motor.novidades import novidades_para_exibir, texto_aviso
 from motor.operacoes import (
     ChamadoIndexado,
@@ -60,15 +62,20 @@ from motor.operacoes import (
     travar_repo,
     versionamento_do_repo,
 )
+from motor.ports import Notificador
 from motor.progresso import RelatorProgresso, silencioso
 from motor.services.versionamento import Versionamento
 from motor.teste_config import testar
 from motor.trava import exigir_sem_atualizacao
 
+log = logging.getLogger(__name__)
+
 INTERVALO_EVENTOS_S = 0.1
 ATRASO_NAVEGADOR_S = 1.0
 PASTA_ESTATICOS = Path(__file__).parent / "static"
 MENSAGEM_INDISPONIVEL = "operação indisponível neste ambiente"
+TITULO_PREVISTA = "monitor-versoes {repo}"
+MENSAGEM_PREVISTA = "Versão {numero} prevista: falta criar"
 
 
 class EventoSse(StrEnum):
@@ -204,6 +211,8 @@ class _Contexto:
     fabrica: Callable[[RelatorProgresso], Runners]
     versionamento_repo: VersionamentoLoader
     inscricoes_em: Path
+    previstas_em: Path
+    notificador: Notificador
     agendamento: Agendamento
     execucoes: Execucoes = field(default_factory=Execucoes)
 
@@ -244,6 +253,19 @@ class _Contexto:
         return self.execucoes.iniciar(nome, versao, operacao, alvo, trava)
 
 
+def _podar_previstas(
+    caminho: Path, repo: str, lista: list[VersaoListada], gravadas: bool
+) -> None:
+    """Só a lista com fetch sabe o que passou a existir. Falha aqui não derruba a
+    listagem: a web ainda esconde a prevista que já é versão."""
+    if gravadas:
+        return
+    try:
+        previstas.podar(caminho, repo, [v.numero for v in lista])
+    except (MotorError, OSError) as erro:
+        log.warning("limpeza das versões previstas falhou: %s", erro)
+
+
 def _rotas_repos(app: FastAPI, ctx: _Contexto) -> None:
     @app.get("/api/repos")
     def listar_repos() -> list[RepoOption]:
@@ -251,7 +273,9 @@ def _rotas_repos(app: FastAPI, ctx: _Contexto) -> None:
 
     @app.get("/api/repos/{repo}/versoes")
     def listar_versoes(repo: str, gravadas: bool = False) -> list[VersaoListada]:
-        return _exigir(ctx.leitura().listar_versoes)(ctx.achar(repo), gravadas)
+        lista = _exigir(ctx.leitura().listar_versoes)(ctx.achar(repo), gravadas)
+        _podar_previstas(ctx.previstas_em, repo, lista, gravadas)
+        return lista
 
     @app.get("/api/repos/{repo}/versoes/{versao}/verificacao")
     def verificacao_gravada(repo: str, versao: str) -> VerificacaoGravada | None:
@@ -294,6 +318,59 @@ def _rotas_repos(app: FastAPI, ctx: _Contexto) -> None:
     ) -> JulgamentoOrfao:
         return _exigir(ctx.leitura().julgar_orfao)(
             ctx.achar(repo), versao, hash, corpo.chamado, corpo.motivo
+        )
+
+
+def _numero_previsto(versionamento: Versionamento, numero: str) -> str:
+    """O número normalizado pelo esquema, recusado se ficar abaixo do piso."""
+    esquema = versionamento.esquema
+    numero = esquema.validar(numero)
+    piso = versionamento.piso
+    if piso is not None and esquema.ordenar([numero, piso])[0] != piso:
+        raise ErroDeEntrada(f"versão {numero} abaixo do piso {piso}")
+    return numero
+
+
+def _rotas_previstas(app: FastAPI, ctx: _Contexto) -> None:
+    # Avisadas por um sistema externo (decisão 049); POST e DELETE repetidos não
+    # mudam nada, porque a origem manda as mesmas a cada sincronização.
+    base = "/api/repos/{repo}/versoes/previstas"
+    sem_corpo = HTTPStatus.NO_CONTENT
+
+    @app.get(base)
+    def listar_previstas(repo: str) -> list[str]:
+        opcao = ctx.achar(repo)
+        numeros = [
+            p.versao for p in previstas.carregar(ctx.previstas_em) if p.repo == repo
+        ]
+        esquema = ctx.versionamento(ctx.leitura(), opcao).esquema
+        return list(reversed(esquema.ordenar(numeros)))
+
+    @app.post(f"{base}/{{numero}}", status_code=sem_corpo)
+    def prever(repo: str, numero: str) -> None:
+        leitura = ctx.leitura()
+        opcao = ctx.achar(repo)
+        _disponivel(opcao)
+        numero = _numero_previsto(ctx.versionamento(leitura, opcao), numero)
+        # Refs locais, sem fetch: exceção à decisão 022, ver a 049.
+        if numero in _exigir(leitura.versoes_locais)(opcao):
+            return
+        if not previstas.prever(ctx.previstas_em, previstas.Prevista(repo, numero)):
+            return
+        try:
+            ctx.notificador.notificar(
+                TITULO_PREVISTA.format(repo=repo),
+                MENSAGEM_PREVISTA.format(numero=numero),
+            )
+        except MotorError as erro:
+            log.error("notificação da versão prevista falhou: %s", erro)
+
+    @app.delete(f"{base}/{{numero}}", status_code=sem_corpo)
+    def retirar(repo: str, numero: str) -> None:
+        opcao = ctx.achar(repo)
+        esquema = ctx.versionamento(ctx.leitura(), opcao).esquema
+        previstas.retirar(
+            ctx.previstas_em, previstas.Prevista(repo, esquema.validar(numero))
         )
 
 
@@ -556,9 +633,11 @@ def criar_app(  # noqa: PLR0913
     porta: int,
     estaticos: Path,
     inscricoes_em: Path,
+    previstas_em: Path,
     versionamento_repo: VersionamentoLoader = versionamento_do_repo,
     agendamento: Agendamento | None = None,
     execucoes: Execucoes | None = None,
+    notificador: Notificador | None = None,
 ) -> FastAPI:
     """`execucoes` vem de fora quando o `agendamento` precisa enxergá-las (`servir`)."""
     app = FastAPI()
@@ -566,6 +645,8 @@ def criar_app(  # noqa: PLR0913
         fabrica,
         versionamento_repo,
         inscricoes_em,
+        previstas_em,
+        notificador or montar_notificador(),
         agendamento or Agendamento(),
         execucoes or Execucoes(),
     )
@@ -592,6 +673,7 @@ def criar_app(  # noqa: PLR0913
         corpo = ErroApi(TipoErro.ENTRADA, f"requisição inválida ({campos})")
         return JSONResponse(asdict(corpo), status_code=HTTPStatus.UNPROCESSABLE_ENTITY)
 
+    _rotas_previstas(app, ctx)
     _rotas_repos(app, ctx)
     _rotas_sem_entrega(app, ctx)
     _rotas_operacoes(app, ctx)
@@ -646,6 +728,7 @@ def servir(
         porta=porta,
         estaticos=PASTA_ESTATICOS,
         inscricoes_em=arquivo.caminho_arquivo(),
+        previstas_em=previstas.caminho_arquivo(),
         agendamento=agendamento,
         execucoes=execucoes,
     )

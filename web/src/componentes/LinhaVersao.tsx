@@ -8,8 +8,8 @@ import { FONTE_MONO } from "../tema";
 import { INTERVALO_RELOGIO_MS, ha, useAgora } from "../tempo";
 import { BarraSegmentada } from "./BarraSegmentada";
 
-const TAMANHO_PONTO = 8;
-const LARGURA_NUMERO = 90;
+export const TAMANHO_PONTO = 8;
+export const LARGURA_NUMERO = 90;
 export const TEXTO_INDISPONIVEL = "indisponível — checkout local não encontrado";
 const SEPARADOR = " · ";
 export const TEXTO_NENHUMA_GRAVADA = "nenhuma versão gravada";

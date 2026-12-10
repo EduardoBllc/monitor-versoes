@@ -15,14 +15,20 @@ export function ModalCriar({
   aberto,
   aoFechar,
   aoCriar,
+  numeroInicial = "",
 }: {
   repo: string;
   existentes: readonly string[];
   aberto: boolean;
   aoFechar: () => void;
   aoCriar: (numero: string) => void;
+  /** O número com que o campo abre, como o de uma versão prevista. */
+  numeroInicial?: string;
 }) {
-  const [numero, setNumero] = useState("");
+  const [numero, setNumero] = useState(numeroInicial);
+  useEffect(() => {
+    if (aberto) setNumero(numeroInicial);
+  }, [aberto, numeroInicial]);
   const travaMotor = useTravaMotor();
   const [atrasado] = useDebouncedValue(numero.trim(), DEBOUNCE_MS);
   const base = `/api/repos/${encodeURIComponent(repo)}/versoes`;

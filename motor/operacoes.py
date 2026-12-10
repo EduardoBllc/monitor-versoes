@@ -145,6 +145,7 @@ ReabrirArquivoRunner = Callable[[RepoOption, str, str], None]
 ProporRunner = Callable[[RepoOption, str, PedidoProposta], list[PropostaDeBloco]]
 # (repo, gravadas): gravadas lista só o que o estado conhece, sem fetch.
 ListagemRunner = Callable[[RepoOption, bool], list[VersaoListada]]
+VersoesLocaisRunner = Callable[[RepoOption], list[str]]
 
 VerificacaoGravadaRunner = Callable[[RepoOption, str], VerificacaoGravada | None]
 IndiceChamadosRunner = Callable[[list[RepoOption]], list[ChamadoIndexado]]
@@ -199,6 +200,7 @@ class Runners:
     listar_versoes: ListagemRunner | None = None
     verificacao_gravada: VerificacaoGravadaRunner | None = None
     indice_chamados: IndiceChamadosRunner | None = None
+    versoes_locais: VersoesLocaisRunner | None = None
 
 
 def descobrir_repos(
@@ -315,6 +317,20 @@ def versoes_do_repo(
         versionamento,
         progresso=progresso,
     )
+
+
+def versoes_locais_repo(
+    repo: RepoOption, *, progresso: RelatorProgresso = silencioso
+) -> list[str]:
+    """As versões que existem nas refs locais (branch ou liberada), sem `git fetch`.
+
+    Exceção à decisão 022: o aviso de versão prevista confere por aqui a cada
+    sincronização da origem, e um fetch por versão a deixaria lenta (049).
+    """
+    if repo.caminho is None:
+        return []
+    git = new_git_subprocess(repo.caminho, progresso=progresso)
+    return Catalogo(git, versionamento_do_repo(repo)).existentes()
 
 
 def resumir(v: Verificacao) -> ResumoVerificacao:
@@ -679,4 +695,5 @@ def runners_com_progresso(relatar: RelatorProgresso) -> Runners:
         listar_versoes=partial(listar_versoes_repo, progresso=relatar),
         verificacao_gravada=verificacao_gravada_repo,
         indice_chamados=indice_chamados_repo,
+        versoes_locais=partial(versoes_locais_repo, progresso=relatar),
     )

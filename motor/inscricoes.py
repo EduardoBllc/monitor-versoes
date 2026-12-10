@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import subprocess
 import sys
-import tempfile
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -17,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from motor import console
+from motor.arquivo_json import gravar_atomico
 from motor.config import diretorio_dados
 from motor.domain.inscricao import (
     Desfecho,
@@ -187,15 +186,7 @@ def carregar(caminho: Path) -> list[Inscricao]:
 
 
 def salvar(caminho: Path, inscricoes: list[Inscricao]) -> None:
-    caminho.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=caminho.parent, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump([_para_json(i) for i in inscricoes], f, indent=2)
-        os.replace(tmp, caminho)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    gravar_atomico(caminho, [_para_json(i) for i in inscricoes])
 
 
 def inscrever(caminho: Path, nova: Inscricao) -> None:

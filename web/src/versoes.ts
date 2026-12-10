@@ -88,3 +88,29 @@ export function useVersoes(
 }
 
 export const emAberto = (v: VersaoListada[]) => v.filter((x) => !x.liberada);
+
+const chavePrevistas = (repo: string) => ["previstas", repo] as const;
+
+export const consultaPrevistas = (repo: string) => ({
+  queryKey: chavePrevistas(repo),
+  queryFn: () =>
+    api<string[]>(Metodo.GET, `/api/repos/${encodeURIComponent(repo)}/versoes/previstas`),
+});
+
+// Avisadas por um sistema externo; acompanha como a gravada, sem git.
+export function usePrevistas(repo: string, habilitado: boolean): string[] | undefined {
+  return useQuery({
+    ...consultaPrevistas(repo),
+    enabled: habilitado,
+    refetchInterval: INTERVALO_GRAVADAS_MS,
+  }).data;
+}
+
+/** A prevista que já é versão some antes de a lista com fetch limpá-la no daemon. */
+export function previstasPendentes(
+  previstas: string[] | undefined,
+  versoes: VersaoListada[] | undefined,
+): string[] {
+  const existentes = new Set(versoes?.map((v) => v.numero));
+  return (previstas ?? []).filter((n) => !existentes.has(n));
+}
