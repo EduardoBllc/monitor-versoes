@@ -45,6 +45,7 @@ enum Botao {
   APLICAR_LOTE = "Aplicar e publicar",
   ABORTAR = "Abortar",
   CRIAR = "Criar e publicar",
+  CRIAR_PREVISTA = "Criar",
   GRAVAR = "Gravar",
   INSCREVER = "Inscrever",
   REMOVER = "Remover",
@@ -335,6 +336,35 @@ export async function criarVersaoSugerida(
   await sugestaoDeVersao(page, numero).click();
   await criarEPublicar(page).click();
   await tituloDaVersao(page).filter({ hasText: comecaCom(numero) }).waitFor();
+}
+
+// Previstas
+
+/** Avisa o daemon de uma versão prevista, como o sistema externo faria. */
+export async function preverVersao(page: Page, repo: string, numero: string): Promise<void> {
+  const r = await page.request.post(
+    `/api/repos/${encodeURIComponent(repo)}/versoes/previstas/${encodeURIComponent(numero)}`,
+  );
+  if (!r.ok()) throw new Error(`prever ${numero} respondeu ${r.status()}`);
+}
+
+export function previstaNaLista(page: Page, numero: string): Locator {
+  return pagina(page).getByRole("listitem", { name: numero, exact: true });
+}
+
+export function criarDaPrevista(page: Page, numero: string): Locator {
+  return botao(previstaNaLista(page, numero), Botao.CRIAR_PREVISTA);
+}
+
+export function numeroDaNovaVersao(page: Page): Locator {
+  return dialogoNovaVersao(page).getByLabel(Campo.NUMERO);
+}
+
+/** O tooltip do Criar da prevista barrado pela atualização do monitor-versoes. */
+export async function motivoTravaNaPrevista(page: Page, numero: string): Promise<Locator> {
+  // force: o botão está desabilitado, e só o hover sobre ele abre o tooltip.
+  await criarDaPrevista(page, numero).hover({ force: true });
+  return page.getByRole("tooltip").filter({ hasText: Aviso.TRAVA_MOTOR });
 }
 
 // Órfãos

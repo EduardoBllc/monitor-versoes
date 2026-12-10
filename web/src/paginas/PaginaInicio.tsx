@@ -1,7 +1,8 @@
 import { Alert, Code, Flex, Group, Loader, Paper, Stack, Text } from "@mantine/core";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import type { JSX } from "react";
+import { useState, type JSX } from "react";
 import { Metodo, api, consultaRepos } from "../api/cliente";
+import { useTravaMotor } from "../atualizacaoMotor";
 import { EstadoExecucao } from "../api/enums";
 import type { Execucao } from "../api/eventos";
 import type { RepoOption } from "../api/tipos";
@@ -11,11 +12,14 @@ import {
   TEXTO_NENHUMA_GRAVADA,
 } from "../componentes/LinhaVersao";
 import { ListaInscricoes } from "../componentes/ListaInscricoes";
+import { ListaPrevistas } from "../componentes/ListaPrevistas";
+import { ModalCriar } from "../componentes/ModalCriar";
 import {
   INTERVALO_EXECUCAO_MS,
   PrecisaDeVoce,
   consultaPendencias,
 } from "../componentes/PrecisaDeVoce";
+import { estaRodando } from "../execucoes";
 import { Link } from "../navegacao";
 import { useOperacoes } from "../operacoes/OperacoesProvider";
 import { Pagina } from "../rotas";
@@ -30,8 +34,11 @@ function RepoNaInicio({ repo }: { repo: RepoOption }): JSX.Element {
   const { versoes, buscando, erro } = useVersoes(repo.nome, disponivel);
   // As do daemon cobrem a home recarregada; as do provider, o que esta aba acabou de fazer.
   const doDaemon = useQuery({ ...consultaPendencias(repo.nome), enabled: disponivel }).data;
+  const operacoes = useOperacoes();
+  const travaMotor = useTravaMotor();
+  const [criando, setCriando] = useState<string | null>(null);
   const bloqueadas = [
-    ...useOperacoes().bloqueadas(repo.nome),
+    ...operacoes.bloqueadas(repo.nome),
     ...(doDaemon ?? []).map((p) => p.versao),
   ];
   const abertas = versoes === undefined ? undefined : emAberto(versoes);
@@ -61,9 +68,25 @@ function RepoNaInicio({ repo }: { repo: RepoOption }): JSX.Element {
           {erro.message}
         </Text>
       )}
+      {disponivel && (
+        <ListaPrevistas
+          repo={repo.nome}
+          versoes={versoes}
+          desabilitado={estaRodando(operacoes.execucoes, repo.nome) || travaMotor}
+          aoCriar={setCriando}
+        />
+      )}
       {abertas !== undefined && (
         <ListaVersoes repo={repo.nome} versoes={abertas} bloqueadas={bloqueadas} />
       )}
+      <ModalCriar
+        repo={repo.nome}
+        existentes={versoes?.map((v) => v.numero) ?? []}
+        aberto={criando !== null}
+        numeroInicial={criando ?? ""}
+        aoFechar={() => setCriando(null)}
+        aoCriar={(numero) => operacoes.criar(repo.nome, numero)}
+      />
     </Paper>
   );
 }
