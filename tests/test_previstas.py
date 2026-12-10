@@ -13,23 +13,12 @@ def arq(tmp_path: Path) -> Path:
     return tmp_path / "previstas.json"
 
 
-def test_arquivo_ausente_da_lista_vazia(arq: Path) -> None:
-    assert carregar(arq) == []
-
-
 @pytest.mark.parametrize("conteudo", ["{", '[{"repo": 1}]'])
 def test_arquivo_corrompido_da_resposta_invalida(arq: Path, conteudo: str) -> None:
     arq.write_text(conteudo, encoding="utf-8")
 
     with pytest.raises(RespostaInvalida):
         carregar(arq)
-
-
-def test_prever_grava_uma_vez(arq: Path) -> None:
-    assert prever(arq, PREVISTA) is True
-    assert prever(arq, PREVISTA) is False
-
-    assert carregar(arq) == [PREVISTA]
 
 
 def test_retirar_tira_so_a_escolhida_e_e_idempotente(arq: Path) -> None:

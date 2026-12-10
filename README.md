@@ -200,7 +200,7 @@ Os caminhos mudam:
 | O quê | Windows | Linux e macOS |
 | --- | --- | --- |
 | `config.toml` central | `%APPDATA%\monitor-versoes\config.toml` | `~/.config/monitor-versoes/config.toml` |
-| estado, inscrições | `%LOCALAPPDATA%\monitor-versoes\` | `~/.local/share/monitor-versoes/` |
+| estado, inscrições, versões previstas | `%LOCALAPPDATA%\monitor-versoes\` | `~/.local/share/monitor-versoes/` |
 
 `XDG_CONFIG_HOME`, se definida, vale também no Windows. No TOML, escreva caminhos do Windows
 entre aspas simples, `caminho = 'C:\repos\app'`: entre aspas duplas, `\` é escape.
@@ -641,9 +641,9 @@ criação com o número preenchido. Nada é criado sozinho. O porquê:
 
 `POST` e `DELETE` respondem `204`. Repo fora da config responde `404` nas três rotas, e o
 `POST` também responde `404` para repo sem checkout local. Número inválido responde `422`
-no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. A prevista some
-sozinha quando a versão passa a existir. Elas ficam em
-`~/.local/share/monitor-versoes/previstas.json`.
+no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. Depois que a versão
+passa a existir, a prevista sai da lista na próxima listagem de versões com fetch (a web já a
+esconde antes). Elas ficam em `previstas.json`, no diretório de dados (ver [Windows](#windows)).
 
 O daemon só aceita o cabeçalho `Host: 127.0.0.1:<porta>` (ou `localhost:<porta>`). De um
 container no Docker Desktop ou no Colima, chame `http://host.docker.internal:<porta>` e mande
