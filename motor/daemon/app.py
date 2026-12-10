@@ -340,6 +340,7 @@ def _rotas_previstas(app: FastAPI, ctx: _Contexto) -> None:
     @app.get(base)
     def listar_previstas(repo: str) -> list[str]:
         opcao = ctx.achar(repo)
+        _disponivel(opcao)
         numeros = [
             p.versao for p in previstas.carregar(ctx.previstas_em) if p.repo == repo
         ]
@@ -368,6 +369,7 @@ def _rotas_previstas(app: FastAPI, ctx: _Contexto) -> None:
     @app.delete(f"{base}/{{numero}}", status_code=sem_corpo)
     def retirar(repo: str, numero: str) -> None:
         opcao = ctx.achar(repo)
+        _disponivel(opcao)
         esquema = ctx.versionamento(ctx.leitura(), opcao).esquema
         previstas.retirar(
             ctx.previstas_em, previstas.Prevista(repo, esquema.validar(numero))

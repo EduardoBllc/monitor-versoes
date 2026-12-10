@@ -639,9 +639,9 @@ criação com o número preenchido. Nada é criado sozinho. O porquê:
 | `DELETE /api/repos/{repo}/versoes/previstas/{numero}` | retira; retirar a que não existe não é erro |
 | `GET /api/repos/{repo}/versoes/previstas` | lista as previstas do repo |
 
-`POST` e `DELETE` respondem `204`. Repo fora da config responde `404` nas três rotas, e o
-`POST` também responde `404` para repo sem checkout local. Número inválido responde `422`
-no `POST` e no `DELETE`, e número abaixo do piso responde `422` no `POST`. Depois que a versão
+`POST` e `DELETE` respondem `204`. Repo fora da config ou sem checkout local responde `404`
+nas três rotas. Número inválido responde `422` no `POST` e no `DELETE`, e número abaixo do
+piso responde `422` no `POST`. Depois que a versão
 passa a existir, a prevista sai da lista na próxima listagem de versões com fetch (a web já a
 esconde antes). Elas ficam em `previstas.json`, no diretório de dados (ver [Windows](#windows)).
 

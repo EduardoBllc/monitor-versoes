@@ -1270,10 +1270,14 @@ def test_prever_recusa_numero_invalido_e_abaixo_do_piso(
 
 
 @pytest.mark.parametrize("repo", ["nao-existe", "sem-clone"])
-def test_prever_em_repo_desconhecido_ou_sem_checkout_da_404(
-    cliente: TestClient, repo: str
+@pytest.mark.parametrize(
+    ("metodo", "rota"),
+    [("POST", "/15.0.0"), ("DELETE", "/15.0.0"), ("GET", "")],
+)
+def test_previstas_em_repo_desconhecido_ou_sem_checkout_da_404(
+    cliente: TestClient, repo: str, metodo: str, rota: str
 ) -> None:
-    r = cliente.post(f"/api/repos/{repo}/versoes/previstas/15.0.0")
+    r = cliente.request(metodo, f"/api/repos/{repo}/versoes/previstas{rota}")
 
     assert r.status_code == HTTPStatus.NOT_FOUND
 
