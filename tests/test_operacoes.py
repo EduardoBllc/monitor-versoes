@@ -161,6 +161,21 @@ def test_versoes_do_repo_abre_git_no_checkout(monkeypatch, tmp_path, xdg_isolado
     assert resultado[0] == VersionOption(numero="14.0.0", liberada=False)
 
 
+def test_versoes_locais_repo_le_refs_sem_fetch(monkeypatch, tmp_path, xdg_isolado):
+    checkout = _checkout(tmp_path, "alpha")
+    _registrar_repo(xdg_isolado, "alpha", checkout)
+    git = GitCatalogoFake()
+    monkeypatch.setattr(operacoes, "new_git_subprocess", lambda *_, **__: git)
+
+    locais = operacoes.versoes_locais_repo(
+        RepoOption(nome="alpha", caminho=str(checkout))
+    )
+
+    # 14.0.0 só tem branch; 13.8.0 só tem tag (liberada).
+    assert {"14.0.0", "13.8.0"} <= set(locais)
+    assert git.fetched == []
+
+
 def test_descobrir_versoes_relata_o_fetch():
     """O `fetch` da lista de versoes e a primeira espera longa da TUI: sem
     relato, trocar de repo parece travamento.
