@@ -119,11 +119,21 @@ export const CONTEXTO = 3;
 const linhasDoTrecho = (trecho: string): string[] =>
   trecho === "" ? [] : linhasDe(trecho.replace(/\n$/, ""));
 
+// O diff roda na thread da tela e o custo cresce com o quadrado das diferenças:
+// este teto dá cerca de 1 s.
+const MAX_DIFERENCAS = 4000;
+
+// O fim de linha do arquivo pode não ser o do resultado; para a posição não importa.
+const semCr = (linhas: string[]): string[] =>
+  linhas.map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+
 // Onde cada bloco do resultado está no arquivo de um dos lados. O resultado com
 // os blocos trocados por aquele lado só difere do arquivo no que o outro lado
 // mudou sem conflito, então o diff entre os dois leva a linha de um à do outro.
 // Procurar pelo conteúdo não serve: trecho e contexto se repetem no arquivo.
-// Bloco vazio naquele lado vira faixa vazia no lugar onde ele entraria.
+// Bloco vazio naquele lado vira faixa vazia no lugar onde ele entraria. Lados
+// diferentes demais para o diff ficam com faixas vazias na linha do resultado:
+// posição aproximada, sem destacar linha errada.
 export function localizar(
   arquivo: string,
   resultado: string,
@@ -142,10 +152,20 @@ export function localizar(
   });
   montado = montado.concat(linhas.slice(lidas));
 
+  const noArquivo = semCr(linhasDe(arquivo));
+  const diferencas = diffArrays(semCr(montado), noArquivo, {
+    maxEditLength: MAX_DIFERENCAS,
+  });
+  if (diferencas === undefined)
+    return noMontado.map(({ de }) => {
+      const fim = Math.min(de, noArquivo.length);
+      return { inicio: fim + 1, fim };
+    });
+
   // Índice no arquivo de cada linha do montado; a posição extra é o fim.
   const indice: number[] = [];
   let i = 0;
-  for (const { added, removed, count } of diffArrays(montado, linhasDe(arquivo)))
+  for (const { added, removed, count } of diferencas)
     if (added) i += count;
     else for (let n = 0; n < count; n++) indice.push(removed ? i : i++);
   indice.push(i);

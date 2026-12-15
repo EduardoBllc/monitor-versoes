@@ -103,6 +103,22 @@ describe("localizar", () => {
     ]);
   });
 
+  it("lado com outro fim de linha que o resultado", () => {
+    const resultado = "X\na\n" + bloco("X\n", "Y\n") + "b\n";
+    expect(faixas("X\r\na\r\nX\r\nb\r\n", resultado, Lado.OURS)).toEqual([
+      { inicio: 3, fim: 3 },
+    ]);
+  });
+
+  it("lados diferentes demais ficam sem destaque, perto da linha do resultado", () => {
+    const linhas = (s: string) =>
+      Array.from({ length: 5000 }, (_, i) => `${s}${i}\n`).join("");
+    const resultado = linhas("r") + bloco("X\n", "Y\n");
+    expect(faixas(linhas("o") + "X\n", resultado, Lado.OURS)).toEqual([
+      { inicio: 5001, fim: 5000 },
+    ]);
+  });
+
   it("bloco no fim do arquivo sem quebra final", () => {
     const resultado = "a\n" + bloco("X\n", "Y\n").trimEnd();
     expect(faixas("a\nX", resultado, Lado.OURS)).toEqual([{ inicio: 2, fim: 2 }]);
