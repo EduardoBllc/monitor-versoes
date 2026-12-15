@@ -112,10 +112,10 @@ describe("localizar", () => {
 
   it("lados diferentes demais ficam sem destaque, perto da linha do resultado", () => {
     const linhas = (s: string) =>
-      Array.from({ length: 5000 }, (_, i) => `${s}${i}\n`).join("");
+      Array.from({ length: 20_000 }, (_, i) => `${s}${i}\n`).join("");
     const resultado = linhas("r") + bloco("X\n", "Y\n");
     expect(faixas(linhas("o") + "X\n", resultado, Lado.OURS)).toEqual([
-      { inicio: 5001, fim: 5000 },
+      { inicio: 20_001, fim: 20_000 },
     ]);
   });
 

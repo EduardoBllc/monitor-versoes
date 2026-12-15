@@ -119,9 +119,8 @@ export const CONTEXTO = 3;
 const linhasDoTrecho = (trecho: string): string[] =>
   trecho === "" ? [] : linhasDe(trecho.replace(/\n$/, ""));
 
-// O diff roda na thread da tela e o custo cresce com o quadrado das diferenças:
-// este teto dá cerca de 1 s.
-const MAX_DIFERENCAS = 4000;
+// O diff roda na thread da tela; lados muito diferentes levariam dezenas de segundos.
+const LIMITE_DIFF_MS = 1000;
 
 // O fim de linha do arquivo pode não ser o do resultado; para a posição não importa.
 const semCr = (linhas: string[]): string[] =>
@@ -132,7 +131,7 @@ const semCr = (linhas: string[]): string[] =>
 // mudou sem conflito, então o diff entre os dois leva a linha de um à do outro.
 // Procurar pelo conteúdo não serve: trecho e contexto se repetem no arquivo.
 // Bloco vazio naquele lado vira faixa vazia no lugar onde ele entraria. Lados
-// diferentes demais para o diff ficam com faixas vazias na linha do resultado:
+// diferentes demais para o limite do diff ficam com faixas vazias na linha do resultado:
 // posição aproximada, sem destacar linha errada.
 export function localizar(
   arquivo: string,
@@ -140,6 +139,7 @@ export function localizar(
   blocosDoResultado: readonly Bloco[],
   lado: Lado.OURS | Lado.THEIRS,
 ): Faixa[] {
+  if (blocosDoResultado.length === 0) return [];
   const linhas = linhasDe(resultado);
   let montado: string[] = [];
   let lidas = 0;
@@ -154,7 +154,7 @@ export function localizar(
 
   const noArquivo = semCr(linhasDe(arquivo));
   const diferencas = diffArrays(semCr(montado), noArquivo, {
-    maxEditLength: MAX_DIFERENCAS,
+    timeout: LIMITE_DIFF_MS,
   });
   if (diferencas === undefined)
     return noMontado.map(({ de }) => {
