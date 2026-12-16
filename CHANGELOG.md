@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/EduardoBllc/monitor-versoes/compare/v0.11.0...v0.11.1) (2026-12-16)
+
+
+### Correções
+
+* lado vazio do conflito abre no lugar do bloco ([#296](https://github.com/EduardoBllc/monitor-versoes/issues/296)) ([73fbdfc](https://github.com/EduardoBllc/monitor-versoes/commit/73fbdfc5309c677a5a905ed3fa32afb8309560db))
+
 ## [0.11.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.10.0...v0.11.0) (2026-12-10)
 
 
