@@ -67,46 +67,61 @@ it.each([
 });
 
 describe("localizar", () => {
-  it("acha cada trecho em ordem, sem voltar", () => {
-    expect(localizar("X\nm\nX\n", ["X\n", "X\n"])).toEqual([
-      { inicio: 1, fim: 1 },
+  const faixas = (
+    arquivo: string,
+    resultado: string,
+    lado: Lado.OURS | Lado.THEIRS,
+  ) => localizar(arquivo, resultado, blocos(resultado), lado);
+  const bloco = (ours: string, theirs: string) =>
+    `<<<<<<< ours\n${ours}=======\n${theirs}>>>>>>> theirs\n`;
+
+  it("lado vazio fica no lugar do bloco mesmo com o contexto repetido antes", () => {
+    const item = (n: number) => `${n}: {\n  'visivel': False,\n  'tipo': 'B',\n},\n`;
+    const antes = item(1) + item(2) + item(3);
+    const resultado = antes + bloco("", item(4)) + "}\n";
+    expect(faixas(antes + "}\n", resultado, Lado.OURS)).toEqual([
+      { inicio: 13, fim: 12 },
+    ]);
+    expect(faixas(antes + item(4) + "}\n", resultado, Lado.THEIRS)).toEqual([
+      { inicio: 13, fim: 16 },
+    ]);
+  });
+
+  it("trecho repetido antes do bloco não é confundido com ele", () => {
+    expect(
+      faixas("X\na\nX\nb\n", "X\na\n" + bloco("X\n", "Y\n") + "b\n", Lado.OURS),
+    ).toEqual([{ inicio: 3, fim: 3 }]);
+  });
+
+  it("acompanha o que o outro lado mudou fora dos blocos", () => {
+    // Sem conflito, o outro lado incluiu "n1" e "n2" e apagou "velha".
+    const resultado =
+      "n1\nn2\na\n" + bloco("X\n", "Y\n") + "m\n" + bloco("", "Z\n") + "b\n";
+    expect(faixas("a\nX\nm\nb\nvelha\n", resultado, Lado.OURS)).toEqual([
+      { inicio: 2, fim: 2 },
+      { inicio: 4, fim: 3 },
+    ]);
+  });
+
+  it("lado com outro fim de linha que o resultado", () => {
+    const resultado = "X\na\n" + bloco("X\n", "Y\n") + "b\n";
+    expect(faixas("X\r\na\r\nX\r\nb\r\n", resultado, Lado.OURS)).toEqual([
       { inicio: 3, fim: 3 },
     ]);
   });
 
-  it("trecho vazio fica ancorado logo depois do anterior", () => {
-    expect(localizar("a\nX\nb\n", ["X\n", ""])).toEqual([
-      { inicio: 2, fim: 2 },
-      { inicio: 3, fim: 2 },
+  it("lados diferentes demais ficam sem destaque, perto da linha do resultado", () => {
+    const linhas = (s: string) =>
+      Array.from({ length: 20_000 }, (_, i) => `${s}${i}\n`).join("");
+    const resultado = linhas("r") + bloco("X\n", "Y\n");
+    expect(faixas(linhas("o") + "X\n", resultado, Lado.OURS)).toEqual([
+      { inicio: 20_001, fim: 20_000 },
     ]);
   });
 
-  it("trecho vazio fica ancorado depois das linhas que o antecedem no resultado", () => {
-    expect(
-      localizar("a\nX\nm\nk\nb\n", ["X\n", ""], [[], ["m", "k"]]),
-    ).toEqual([
-      { inicio: 2, fim: 2 },
-      { inicio: 5, fim: 4 },
-    ]);
-  });
-
-  it("a âncora casa a sequência, não a primeira linha vazia ou }", () => {
-    expect(
-      localizar("X\n}\n\nq\n}\n\nz\n", ["X\n", ""], [[], ["q", "}", ""]]),
-    ).toEqual([
-      { inicio: 1, fim: 1 },
-      { inicio: 7, fim: 6 },
-    ]);
-  });
-
-  it("trecho não achado vira faixa vazia no cursor", () => {
-    expect(localizar("a\nb\n", ["Z\n"])).toEqual([{ inicio: 1, fim: 0 }]);
-  });
-
-  it("aceita CRLF", () => {
-    expect(localizar("a\r\nX\r\nY\r\nb\r\n", ["X\r\nY\r\n"])).toEqual([
-      { inicio: 2, fim: 3 },
-    ]);
+  it("bloco no fim do arquivo sem quebra final", () => {
+    const resultado = "a\n" + bloco("X\n", "Y\n").trimEnd();
+    expect(faixas("a\nX", resultado, Lado.OURS)).toEqual([{ inicio: 2, fim: 2 }]);
   });
 });
 

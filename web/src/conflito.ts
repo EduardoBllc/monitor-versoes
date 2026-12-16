@@ -1,3 +1,4 @@
+import { diffArrays } from "diff";
 import { assertNever } from "./api/enums";
 
 export enum Lado {
@@ -118,50 +119,62 @@ export const CONTEXTO = 3;
 const linhasDoTrecho = (trecho: string): string[] =>
   trecho === "" ? [] : linhasDe(trecho.replace(/\n$/, ""));
 
-// ponytail: busca por conteúdo, em ordem; conteúdo repetido pode casar cedo, e o
-// cursor que só avança atenua. Merge de 3 vias no browser se isso pesar.
-// Trecho vazio (o lado apagou) ou não achado fica ancorado depois de
-// `anteriores[k]`, as linhas que antecedem o bloco no resultado: a sequência
-// mais longa que casar, porque uma linha só costuma ser "" ou "}". Sem ela, no
-// cursor.
+// O diff roda na thread da tela; lados muito diferentes levariam dezenas de segundos.
+const LIMITE_DIFF_MS = 1000;
+
+// O fim de linha do arquivo pode não ser o do resultado; para a posição não importa.
+const semCr = (linhas: string[]): string[] =>
+  linhas.map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+
+// Onde cada bloco do resultado está no arquivo de um dos lados. O resultado com
+// os blocos trocados por aquele lado só difere do arquivo no que o outro lado
+// mudou sem conflito, então o diff entre os dois leva a linha de um à do outro.
+// Procurar pelo conteúdo não serve: trecho e contexto se repetem no arquivo.
+// Bloco vazio naquele lado vira faixa vazia no lugar onde ele entraria. Lados
+// diferentes demais para o limite do diff ficam com faixas vazias na linha do resultado:
+// posição aproximada, sem destacar linha errada.
 export function localizar(
   arquivo: string,
-  trechos: string[],
-  anteriores: readonly (readonly string[])[] = [],
+  resultado: string,
+  blocosDoResultado: readonly Bloco[],
+  lado: Lado.OURS | Lado.THEIRS,
 ): Faixa[] {
-  const linhas = linhasDe(arquivo);
-  let cursor = 1;
-  return trechos.map((t, k) => {
-    const procuradas = linhasDoTrecho(t);
-    const n = procuradas.length;
-    for (let i = cursor - 1; n > 0 && i + n <= linhas.length; i++) {
-      if (procuradas.every((l, j) => linhas[i + j] === l)) {
-        cursor = i + n + 1;
-        return { inicio: i + 1, fim: i + n };
-      }
-    }
-    const contexto = anteriores[k] ?? [];
-    for (let m = contexto.length; m > 0; m--) {
-      const fim = acharSequencia(linhas, contexto.slice(-m), cursor - 1);
-      if (fim !== null) {
-        cursor = fim + 1;
-        break;
-      }
-    }
-    return { inicio: cursor, fim: cursor - 1 };
+  if (blocosDoResultado.length === 0) return [];
+  const linhas = linhasDe(resultado);
+  let montado: string[] = [];
+  let lidas = 0;
+  const noMontado = blocosDoResultado.map((b) => {
+    montado = montado.concat(linhas.slice(lidas, b.inicio - 1));
+    lidas = b.fim;
+    const de = montado.length;
+    montado = montado.concat(linhasDoTrecho(trecho(b, lado)));
+    return { de, ate: montado.length };
   });
-}
+  montado = montado.concat(linhas.slice(lidas));
 
-// Linha (começando em 1) da última linha da primeira ocorrência de `seq`
-// a partir do índice `de`, ou null.
-function acharSequencia(
-  linhas: readonly string[],
-  seq: readonly string[],
-  de: number,
-): number | null {
-  for (let i = de; i + seq.length <= linhas.length; i++)
-    if (seq.every((l, j) => linhas[i + j] === l)) return i + seq.length;
-  return null;
+  const noArquivo = semCr(linhasDe(arquivo));
+  const diferencas = diffArrays(semCr(montado), noArquivo, {
+    timeout: LIMITE_DIFF_MS,
+  });
+  if (diferencas === undefined)
+    return noMontado.map(({ de }) => {
+      const fim = Math.min(de, noArquivo.length);
+      return { inicio: fim + 1, fim };
+    });
+
+  // Índice no arquivo de cada linha do montado; a posição extra é o fim.
+  const indice: number[] = [];
+  let i = 0;
+  for (const { added, removed, count } of diferencas)
+    if (added) i += count;
+    else for (let n = 0; n < count; n++) indice.push(removed ? i : i++);
+  indice.push(i);
+
+  const em = (k: number) => indice[k] ?? i;
+  return noMontado.map(({ de, ate }) => ({
+    inicio: em(de) + 1,
+    fim: ate > de ? em(ate - 1) + 1 : em(de),
+  }));
 }
 
 export function recolher(

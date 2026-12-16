@@ -17,7 +17,6 @@ import {
   localizar,
   recolher,
   secoesDoBloco,
-  temMarcadores,
   trecho,
 } from "../conflito";
 import {
@@ -119,7 +118,6 @@ export function MergeConteudo({
   // Os blocos de quando a tela montou; a chave do componente troca a cada leitura.
   const [inicial] = useState(() => comoMonaco(texto));
   const [originais] = useState(() => (resolvido ? [] : blocos(inicial)));
-  const [linhasIniciais] = useState(() => inicial.split("\n"));
   const registro = useRef<Registro[]>([]);
   const resultado = useRef<monaco.editor.ITextModel | null>(null);
   const [mudou] = useState(() => new monaco.Emitter<void>());
@@ -207,20 +205,7 @@ export function MergeConteudo({
     (editor) => {
       const modelo = editor.getModel();
       if (!modelo) return;
-      const faixas = localizar(
-        modelo.getValue(),
-        originais.map((b) => (lado === Lado.OURS ? b.ours : b.theirs)),
-        originais.map((b) => {
-          // Até CONTEXTO linhas antes do bloco, sem entrar no bloco anterior.
-          const antes = linhasIniciais.slice(
-            Math.max(0, b.inicio - 1 - CONTEXTO),
-            b.inicio - 1,
-          );
-          let i = antes.length;
-          while (i > 0 && !temMarcadores(antes[i - 1] ?? "")) i--;
-          return antes.slice(i);
-        }),
-      );
+      const faixas = localizar(modelo.getValue(), inicial, originais, lado);
       colorir(
         editor,
         faixas.map((faixa) => ({ faixa, classe: COR_DO_LADO[lado] })),
