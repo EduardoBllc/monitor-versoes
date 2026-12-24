@@ -327,7 +327,8 @@ class GitRepo(Protocol):
     def write_file(
         self, branch: str, path: str, content: bytes, mensagem_commit: str, /
     ) -> None:
-        """Escreve arquivo em branch."""
+        """Escreve e commita arquivo em branch. Conteudo igual ao commitado, ou
+        caminho que o repo ignora, nao gera commit."""
         ...
 
 
@@ -404,6 +405,14 @@ class EstadoRepo(Protocol):
 
     def registrar_versao(self, repo: str, info: VersaoInfo, /) -> None:
         """Upsert da versao operada. Nao toca `liberada_em`."""
+        ...
+
+    def regravar_base(
+        self, repo: str, versao: str, base_ref: str, base_commit: str, /
+    ) -> None:
+        """Troca a base gravada. So para o `criar`: a branch acabou de nascer
+        dela, e a linha pode ser de uma branch apagada. NaoEncontrado se a
+        versao nao existir no estado."""
         ...
 
     def marcar_liberadas(

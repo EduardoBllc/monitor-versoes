@@ -20,7 +20,7 @@ class BaseResolver:
         v = self.catalogo.versionamento
         ref = v.esquema.base(numero, self.catalogo.existentes(), v.principal)
         if ref == v.principal:
-            commit = self._resolver_branch(v.principal)
+            commit = self._resolver_principal(v.principal)
         else:
             commit = self.commit_da_versao(ref)
 
@@ -53,6 +53,12 @@ class BaseResolver:
         if numero in self.catalogo.liberadas():
             return self._tentar(numero, self.catalogo.refs_liberada(numero))
         return self._resolver_branch(self.catalogo.versionamento.branch(numero))
+
+    def _resolver_principal(self, principal: str) -> str:
+        # O contrario da branch de versao: quem escreve na principal e o host, e
+        # o fetch nao move o head local, que fica parado no dia do clone. Cortar
+        # dele reaplicaria por cherry-pick o que ja esta na principal.
+        return self._tentar(principal, [f"refs/remotes/origin/{principal}", principal])
 
     def _resolver_branch(self, branch: str) -> str:
         # Duas tentativas: o nome puro (head local) e, so depois, a ref de

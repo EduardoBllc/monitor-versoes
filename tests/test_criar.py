@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+from dataclasses import replace
 
 import pytest
 
@@ -11,7 +12,7 @@ from motor.adapters.estado.fake import FakeEstado
 from motor.adapters.git.fake import FakeGit
 from motor.adapters.tasksource.fake import FakeTaskSource
 from motor.atribuicoes import Exata
-from motor.domain.types import CommitRef, RepoInfo
+from motor.domain.types import CommitRef, RepoInfo, VersaoInfo
 from motor.engine.atualizar import AtualizarStatus
 from motor.engine.criar import criar
 from motor.engine.deps import Deps
@@ -99,6 +100,59 @@ def test_criar_nova_versao():
     assert [
         (a.chamado, a.estado, a.commits) for a in estado.atribuicoes("r", "13.7.0")
     ] == [("255514", "aplicado", ["a0"])]
+
+
+def _git_com_principal_atrasada() -> FakeGit:
+    """Como fica um clone que so recebe `fetch`: a0 ja esta na principal do
+    `origin`, e o head local parou em m0.
+    """
+    g = FakeGit(remote_refs={"master": "a0"})
+    g.add_commit("m0", "", "raiz", D)
+    g.add_commit("a0", "m0", "ch255514 corrige logs", D)
+    g.set_branch("master", "m0")
+    return g
+
+
+def _deps_fechada(git, estado) -> Deps:
+    return replace(
+        _deps(git, estado), tasks=FakeTaskSource(chamados={"14.0.0": ["255514"]})
+    )
+
+
+def test_criar_corta_da_principal_do_origin_com_a_local_atrasada():
+    """O `fetch` nao move o head local. Cortar dele reaplicaria por cherry-pick
+    o que ja esta na principal, e daria conflito em commit que nao falta.
+    """
+    g = _git_com_principal_atrasada()
+    g.conflict_on["a0"] = True
+    estado = _estado()
+
+    resultado = criar(_deps_fechada(g, estado), "14.0.0")
+
+    assert resultado.status == AtualizarStatus.DONE
+    assert resultado.aplicados == []
+    gravada = estado.versao("r", "14.0.0")
+    assert gravada is not None
+    assert (gravada.base_ref, gravada.base_commit) == ("master", "a0")
+
+
+def test_recriar_versao_registrada_grava_a_base_nova():
+    """O operador apagou a branch e a worktree para recomecar: a linha do estado
+    fica, com a base da branch que nao existe mais.
+    """
+    estado = _estado()
+    estado.registrar_versao(
+        "r",
+        VersaoInfo(
+            numero="14.0.0", tipo="fechada", base_ref="13.9.0", base_commit="m0"
+        ),
+    )
+
+    criar(_deps_fechada(_git_com_principal_atrasada(), estado), "14.0.0")
+
+    gravada = estado.versao("r", "14.0.0")
+    assert gravada is not None
+    assert (gravada.base_ref, gravada.base_commit) == ("master", "a0")
 
 
 def test_criar_nao_publica_se_bloqueada_por_conflito():

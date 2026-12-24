@@ -50,5 +50,8 @@ def criar(deps: Deps, versao: str) -> AtualizarResult:
             base_commit=base.commit,
         ),
     )
+    # O registro nao mexe em versao que ja esta no estado, e recriar apos apagar
+    # a branch deixaria valendo a base da que nao existe mais.
+    deps.estado.regravar_base(deps.repo, versao, base.ref, base.commit)
 
     return atualizar(deps, versao)

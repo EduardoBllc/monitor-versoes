@@ -177,6 +177,22 @@ def test_git_subprocess_write_file_noop_quando_conteudo_igual(tmp_path):
     assert conteudo3 == b'{"v":1}'
 
 
+def test_write_file_respeita_o_gitignore_do_repo(tmp_path):
+    """Ha repo que gera o VERSAO no build e o ignora: `git add` de caminho
+    ignorado e erro, e derrubava o `criar` com a branch ja criada.
+    """
+    repo_dir = init_repo_de_teste(tmp_path)
+    (tmp_path / ".gitignore").write_text("VERSAO\n")
+    _run_git(repo_dir, "add", ".gitignore")
+    _run_git(repo_dir, "commit", "-m", "ignora VERSAO")
+    g = new_git_subprocess(repo_dir)
+    g.worktree_add("13.8.0", "master")
+
+    g.write_file("13.8.0", "VERSAO", b"13.8.0\n", "Atualiza VERSAO para 13.8.0")
+
+    assert g.resolve_ref("13.8.0") == g.resolve_ref("master")
+
+
 def test_git_subprocess_search_commits_ignora_merge(tmp_path):
     """Merge commits do PR (ex.: "Merged in VB-2687 (pull request #948)")
     citam a task no texto auto-gerado pelo Bitbucket so por causa do nome da

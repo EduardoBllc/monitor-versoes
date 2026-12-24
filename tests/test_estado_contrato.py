@@ -192,6 +192,23 @@ def test_registrar_versao_e_no_op_total_na_segunda_chamada(estado):
     )
 
 
+def test_regravar_base_troca_a_base_e_preserva_o_resto(estado):
+    estado.registrar_versao(REPO, _base())
+    estado.marcar_atualizada(REPO, "13.34.0", QUANDO)
+    antes = estado.versao(REPO, "13.34.0")
+
+    estado.regravar_base(REPO, "13.34.0", "master", "bbb222")
+
+    assert estado.versao(REPO, "13.34.0") == replace(
+        antes, base_ref="master", base_commit="bbb222"
+    )
+
+
+def test_regravar_base_de_versao_ausente_recusa(estado):
+    with pytest.raises(NaoEncontrado):
+        estado.regravar_base(REPO, "13.34.0", "master", "bbb222")
+
+
 @pytest.mark.parametrize("tipo", [None, "beta", "ajustada"])
 def test_tipo_da_versao_e_rotulo_livre(estado, tipo):
     estado.registrar_versao(REPO, replace(_base(), tipo=tipo))
