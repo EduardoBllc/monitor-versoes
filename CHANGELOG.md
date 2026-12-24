@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.11.0...v0.12.0) (2026-12-24)
+
+
+### Novidades
+
+* apagar uma versão por completo ([#302](https://github.com/EduardoBllc/monitor-versoes/issues/302)) ([3876b85](https://github.com/EduardoBllc/monitor-versoes/commit/3876b85b84c3fa6fb3c49d026f700463f1aea9cc))
+
+
+### Correções
+
+* lado vazio do conflito abre no lugar do bloco ([#296](https://github.com/EduardoBllc/monitor-versoes/issues/296)) ([73fbdfc](https://github.com/EduardoBllc/monitor-versoes/commit/73fbdfc5309c677a5a905ed3fa32afb8309560db))
+* versão nova nasce da principal do origin, não da local atrasada ([#300](https://github.com/EduardoBllc/monitor-versoes/issues/300)) ([f7bdc2e](https://github.com/EduardoBllc/monitor-versoes/commit/f7bdc2e857fd51c3822703cf323975e635869686))
+
 ## [0.11.0](https://github.com/EduardoBllc/monitor-versoes/compare/v0.10.0...v0.11.0) (2026-12-10)
 
 
