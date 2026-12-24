@@ -27,7 +27,8 @@ próprio), a confirmação é digitar o número. Nos outros casos basta um sim.
 no `origin` naquele momento, não da ref de rastreamento, que pode estar atrás. Se ele não está no
 clone, a prévia falha em vez de sair incompleta. Ela devolve onde a branch está no `origin` e no
 clone, e o apagar recebe os dois de volta: se um deles andou nesse meio-tempo, a operação recusa.
-O push de remoção leva `--force-with-lease` para fechar a janela entre conferir e apagar. A prévia não segura o lock do repo, pela mesma razão da prévia do atualizar
+O push de remoção leva `--force-with-lease` para fechar a janela entre conferir e apagar. A prévia
+não segura o lock do repo, pela mesma razão da prévia do atualizar
 ([032](032-lock-por-repo-entre-processos.md)).
 
 **`origin`, depois o clone, depois o estado.** O `origin` é o único passo que outro pode recusar

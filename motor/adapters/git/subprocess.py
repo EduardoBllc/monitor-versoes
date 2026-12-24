@@ -1196,7 +1196,8 @@ class GitSubprocess:
             if not self._tip(f"{tip_remoto}^{{commit}}"):
                 raise NaoEncontrado(
                     f"o commit {tip_remoto[:8]} de {branch} esta no origin e nao "
-                    "neste clone - tente de novo"
+                    f"neste clone - rode `git fetch origin {branch}` nele e tente de "
+                    "novo"
                 )
             tips.append(tip_remoto)
         if not tips:
