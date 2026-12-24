@@ -261,6 +261,36 @@ class Estado:
         except DBAPIError as e:
             self._traduzir_erro(e)
 
+    def apagar_versao(self, repo: str, versao: str, /) -> None:
+        repo_id = self._repo_id(repo)
+        linha = self._versao(repo_id, versao)
+        # Antes dos deletes, como em `substituir_atribuicoes`: a trigger so
+        # dispara se houver atribuicao a apagar.
+        if linha is not None and linha.liberada_em is not None:
+            raise RecusaDeInvariante(f"versao {versao} liberada e imutavel")
+        try:
+            self.sessao.execute(
+                delete(models.Exclusao).where(
+                    models.Exclusao.repo_id == repo_id,
+                    models.Exclusao.versao_numero == versao,
+                )
+            )
+            if linha is not None:
+                # Filhas antes da versao: so a verificacao tem cascade.
+                for filha in (
+                    models.VerificacaoVersao,
+                    models.JulgamentoOrfao,
+                    models.AtribuicaoCommit,
+                    models.Atribuicao,
+                ):
+                    self.sessao.execute(
+                        delete(filha).where(filha.versao_id == linha.id)
+                    )
+                self.sessao.delete(linha)
+            self.sessao.commit()
+        except DBAPIError as e:
+            self._traduzir_erro(e)
+
     def exclusoes(self, repo: str, /) -> list[Exclusion]:
         repo_id = self._repo_id(repo)
         return [

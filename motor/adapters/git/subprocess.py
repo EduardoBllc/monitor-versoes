@@ -20,8 +20,9 @@ from enum import IntEnum, StrEnum
 from typing import Any, NamedTuple
 
 from motor import console
+from motor.domain.commits import origens_de_pick
 from motor.domain.conflito import Estagios
-from motor.domain.types import CommitRef
+from motor.domain.types import CommitRef, SituacaoDaBranch
 from motor.domain.worktrees import worktrees_a_remover
 from motor.errors import (
     BackendIndisponivel,
@@ -1042,12 +1043,7 @@ class GitSubprocess:
         raiz = os.path.realpath(self._dir_worktrees())
         aceitas = {b for b in nossas if b}
         em_disco: set[str] = set()
-        for linha in self._output(
-            self.repo_path, "worktree", "list", "--porcelain"
-        ).split("\n"):
-            if not linha.startswith("worktree "):
-                continue
-            caminho = os.path.realpath(linha.removeprefix("worktree "))
+        for caminho in self._worktrees_registradas():
             if os.path.commonpath([caminho, raiz]) != raiz or caminho == raiz:
                 continue
             nome = os.path.relpath(caminho, raiz).replace(os.sep, "/")
@@ -1131,20 +1127,143 @@ class GitSubprocess:
             self._worktree_dir(branch), "push", "--progress", "-u", remote, branch
         )
 
-    def avancar_para_remota(self, branch: str, /) -> None:
-        ref = f"refs/remotes/origin/{branch}"
+    def _tip(self, ref: str) -> str:
+        """Hash da ref completa; vazio se ela não existe."""
         with _cronometrar("rev-parse", ref):
             proc = _rodar_git(
                 ["git", "rev-parse", "--verify", "--quiet", ref], cwd=self.repo_path
             )
         if proc.returncode == 1:
-            return
+            return ""
         if proc.returncode != 0:
             raise MotorError(
                 f"git rev-parse --verify --quiet {ref}: exit status "
                 f"{proc.returncode}: {_saida_git_publica(proc.stderr)}"
             )
-        self._run(self._worktree_dir(branch), "merge", "--ff-only", ref)
+        return proc.stdout.strip()
+
+    def situacao_da_branch(self, branch: str, /) -> SituacaoDaBranch:
+        ref = f"refs/heads/{branch}"
+        # O padrao do ls-remote casa por sufixo: confere o nome inteiro.
+        tips_remotos: dict[str, str] = {}
+        for linha in self._output(
+            self.repo_path, "ls-remote", "origin", ref
+        ).splitlines():
+            tip, _, nome = linha.partition("\t")
+            tips_remotos[nome] = tip
+        dir_ = self._worktree_dir(branch)
+        nossa = os.path.realpath(dir_)
+        return SituacaoDaBranch(
+            tip_local=self._tip(ref),
+            tip_remoto=tips_remotos.get(ref, ""),
+            pick_aberto=self._pendencia_pick(dir_)[1],
+            # -uno, como no `_descartavel`: cruft nao rastreado nao e trabalho.
+            alteracoes_pendentes=os.path.isdir(dir_)
+            and self._output(dir_, "status", "--porcelain", "-uno") != "",
+            presa_em=next(
+                (
+                    caminho
+                    for caminho, em_checkout in self._worktrees_registradas().items()
+                    if em_checkout == ref and caminho != nossa
+                ),
+                "",
+            ),
+        )
+
+    def _worktrees_registradas(self) -> dict[str, str]:
+        """Caminho resolvido -> ref em checkout; vazio em detached HEAD."""
+        registradas: dict[str, str] = {}
+        caminho = ""
+        for linha in self._output(
+            self.repo_path, "worktree", "list", "--porcelain"
+        ).splitlines():
+            chave, _, valor = linha.partition(" ")
+            if chave == "worktree":
+                caminho = os.path.realpath(valor)
+                registradas[caminho] = ""
+            elif chave == "branch":
+                registradas[caminho] = valor
+        return registradas
+
+    def commits_proprios(self, principal: str, branch: str, /) -> list[CommitRef]:
+        tips = [
+            tip
+            for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}")
+            if (tip := self._tip(ref))
+        ]
+        if not tips:
+            return []
+        so_dela = _parse_log(
+            self._output(
+                self.repo_path,
+                "log",
+                "--no-merges",
+                f"--format=%H{SEPARADOR_CAMPO}%aI{SEPARADOR_CAMPO}%B{SEPARADOR_REGISTRO}",
+                *tips,
+                "--not",
+                f"--exclude={branch}",
+                "--branches",
+                f"--exclude=origin/{branch}",
+                "--remotes",
+                "--tags",
+            )
+        )
+        if not so_dela:
+            return []
+        # Em separado do log acima: la a principal esta entre as refs excluidas,
+        # e sem os commits dela o --cherry-pick nao teria com o que comparar.
+        sem_patch_igual: set[str] = set()
+        for tip in tips:
+            sem_patch_igual.update(
+                self._output(
+                    self.repo_path,
+                    "rev-list",
+                    "--cherry-pick",
+                    "--right-only",
+                    f"{principal}...{tip}",
+                ).splitlines()
+            )
+        # ponytail: le o historico inteiro da principal, como `ordem_topologica`.
+        da_principal = set(
+            self._output(self.repo_path, "rev-list", principal).splitlines()
+        )
+        return [
+            c
+            for c in so_dela
+            if c.hash_origem in sem_patch_igual
+            and da_principal.isdisjoint(origens_de_pick(c.msg))
+        ]
+
+    def apagar_branch_remota(self, remote: str, branch: str, tip: str, /) -> None:
+        ref = f"refs/heads/{branch}"
+        self._run_progresso(
+            self.repo_path,
+            "push",
+            "--progress",
+            f"--force-with-lease={ref}:{tip}",
+            remote,
+            f":{ref}",
+        )
+
+    def apagar_branch_local(self, branch: str, /) -> None:
+        dir_ = self._worktree_dir(branch)
+        if os.path.realpath(dir_) in self._worktrees_registradas():
+            # Dois --force: o segundo passa por worktree travada (`worktree lock`).
+            self._run(self.repo_path, "worktree", "remove", "--force", "--force", dir_)
+        if self._tip(f"refs/heads/{branch}"):
+            self._run(self.repo_path, "branch", "-D", branch)
+        rastreamento = f"refs/remotes/origin/{branch}"
+        if self._tip(rastreamento):
+            # O `fetch` nao poda: a ref velha manteria a versao na listagem.
+            self._run(self.repo_path, "update-ref", "-d", rastreamento)
+        mru = self._ler_mru()
+        if branch in mru:
+            self._gravar_mru([v for v in mru if v != branch])
+
+    def avancar_para_remota(self, branch: str, /) -> None:
+        ref = f"refs/remotes/origin/{branch}"
+        if self._tip(ref):
+            self._run(self._worktree_dir(branch), "merge", "--ff-only", ref)
 
     def fetch(self, remote: str, /) -> None:
         self._run_progresso(self.repo_path, "fetch", "--progress", remote)

@@ -149,6 +149,21 @@ class FakeEstado:
             raise RecusaDeInvariante(f"versao {versao} liberada e imutavel")
         self._atribuicoes[(repo, versao)] = list(novas)
 
+    def apagar_versao(self, repo: str, versao: str, /) -> None:
+        atual = self.versao(repo, versao)
+        if atual is not None and atual.liberada_em is not None:
+            raise RecusaDeInvariante(f"versao {versao} liberada e imutavel")
+        chave = (repo, versao)
+        self._versoes.pop(chave, None)
+        self._atribuicoes.pop(chave, None)
+        self._verificacoes.pop(chave, None)
+        self._julgamentos = {
+            k: j for k, j in self._julgamentos.items() if k[:2] != chave
+        }
+        self._exclusoes[repo] = [
+            e for e in self._exclusoes.get(repo, []) if e.versao_numero != versao
+        ]
+
     def exclusoes(self, repo: str, /) -> list[Exclusion]:
         self._exigir_repo(repo)
         return list(self._exclusoes.get(repo, []))

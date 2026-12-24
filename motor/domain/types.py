@@ -102,6 +102,22 @@ class JulgamentoOrfao:
 
 
 @dataclass(frozen=True)
+class SituacaoDaBranch:
+    """Onde a branch de uma versão existe e o que há aberto nela.
+
+    `tip_remoto` é o do remoto agora, não o da ref de rastreamento, que
+    sobrevive à branch apagada por outra máquina.
+    """
+
+    tip_local: str = ""
+    tip_remoto: str = ""
+    pick_aberto: bool = False
+    alteracoes_pendentes: bool = False
+    # checkout da branch fora das worktrees do motor; "" se não há.
+    presa_em: str = ""
+
+
+@dataclass(frozen=True)
 class Atribuicao:
     chamado: str = ""
     marcada: str = ""  # versao para a qual o rastreador marcou
