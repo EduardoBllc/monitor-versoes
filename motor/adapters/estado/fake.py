@@ -56,6 +56,17 @@ class FakeEstado:
             return
         self._versoes[(repo, info.numero)] = info
 
+    def regravar_base(
+        self, repo: str, versao: str, base_ref: str, base_commit: str, /
+    ) -> None:
+        self._exigir_repo(repo)
+        atual = self._versoes.get((repo, versao))
+        if atual is None:
+            raise NaoEncontrado(f"versão {versao} não registrada em {repo}")
+        self._versoes[(repo, versao)] = replace(
+            atual, base_ref=base_ref, base_commit=base_commit
+        )
+
     def marcar_liberadas(
         self, repo: str, liberadas: dict[str, datetime.datetime], /
     ) -> None:

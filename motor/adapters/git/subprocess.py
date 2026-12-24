@@ -1200,6 +1200,13 @@ class GitSubprocess:
         self, branch: str, path: str, content: bytes, mensagem_commit: str, /
     ) -> None:
         dir_ = self._worktree_dir(branch)
+        # Arquivo ja versionado nunca conta como ignorado, mesmo casando com o
+        # padrao: o check-ignore consulta o index.
+        ignorado = _rodar_git_bytes(
+            ["git", "check-ignore", "--quiet", "--", path], cwd=dir_
+        )
+        if ignorado.returncode == 0:
+            return
         full_path = os.path.join(dir_, path)
         with open(full_path, "wb") as f:
             f.write(content)

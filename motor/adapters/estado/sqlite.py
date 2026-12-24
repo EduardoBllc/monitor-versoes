@@ -135,6 +135,16 @@ class Estado:
         )
         self._commit()
 
+    def regravar_base(
+        self, repo: str, versao: str, base_ref: str, base_commit: str, /
+    ) -> None:
+        linha = self._versao(self._repo_id(repo), versao)
+        if linha is None:
+            raise NaoEncontrado(f"versão {versao} não registrada em {repo}")
+        linha.base_ref = base_ref
+        linha.base_commit = base_commit
+        self._commit()
+
     def marcar_liberadas(
         self, repo: str, liberadas: dict[str, datetime.datetime], /
     ) -> None:

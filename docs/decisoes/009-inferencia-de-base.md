@@ -1,7 +1,8 @@
 # Inferência de base
 
 - **Status:** aceita
-- **Data:** 2026-08-21 (revista em 2026-08-31: o commit gravado é o ponto de corte, não o tip)
+- **Data:** 2026-08-21 (revista em 2026-08-31: o commit gravado é o ponto de corte, não o tip;
+  e em 2026-12-24: a principal é a do `origin`)
 - **Depende de:** [001](001-problema-completude-de-commits.md),
   [004](004-estado-descartavel.md), [005](005-alvo-distribuicao-entre-versoes.md),
   [026](026-esquema-e-atribuicao-plugaveis.md)
@@ -26,6 +27,16 @@ corte**, não o tip dessa ref:
 base_commit(V) = merge-base(ref_base, V)   se V já existe como ref
                  tip(ref_base)             se não existe — é o `criar`, e a branch nasce dele agora
 ```
+
+O tip da principal é o de `refs/remotes/origin/<principal>`; o head local só entra quando essa
+ref não existe. Quem escreve na principal é o host, e o fetch
+([022](022-fetch-origin-em-todo-entry-point.md)) não move o head local: num clone que só o motor
+usa, ele fica parado no dia do clone, e a `X.0.0` cortada dele reaplicava por cherry-pick, com
+conflito, centenas de commits que já estavam na principal. Branch de versão é o contrário: quem
+escreve nela é o motor, e o head local vem primeiro.
+
+O `criar` regrava a base mesmo com a versão já no estado: a branch acabou de nascer, e a base
+gravada seria a da branch apagada.
 
 A ref-base anda depois do corte: o `master` todo dia, e uma ajustada sempre que recebe
 hotfix. Resolver só a ref gravava o tip do dia em que o motor viu a versão pela primeira
