@@ -1,6 +1,16 @@
+import { QueryClient } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import type { VersaoListada } from "./api/tipos";
-import { emAberto, juntarVersoes, previstasPendentes } from "./versoes";
+import {
+  OrigemVersoes,
+  chaveChamados,
+  chaveVerificacao,
+  consultaVersoes,
+  emAberto,
+  esquecerVersao,
+  juntarVersoes,
+  previstasPendentes,
+} from "./versoes";
 
 const ABERTA = "1.1.0";
 const LIBERADA = "1.0.0";
@@ -71,4 +81,25 @@ it("previstasPendentes esconde a prevista que já é versão", () => {
 it("previstasPendentes sem as previstas é vazia, e sem as versões mostra todas", () => {
   expect(previstasPendentes(undefined, [versao(JA_CRIADA, false)])).toEqual([]);
   expect(previstasPendentes([PREVISTA], undefined)).toEqual([PREVISTA]);
+});
+
+it("a versão apagada sai das listas na hora, sem esperar o fetch", () => {
+  const cliente = new QueryClient();
+  const chaves = [OrigemVersoes.GRAVADAS, OrigemVersoes.FETCH].map(
+    (o) => consultaVersoes("A", o).queryKey,
+  );
+  for (const chave of chaves)
+    cliente.setQueryData(chave, [versao(ABERTA, false), versao(LIBERADA, true)]);
+  cliente.setQueryData(chaveVerificacao("A", ABERTA), {});
+  cliente.setQueryData(chaveChamados("A", ABERTA), []);
+
+  esquecerVersao(cliente, "A", ABERTA);
+
+  for (const chave of chaves)
+    expect(
+      cliente.getQueryData<VersaoListada[]>(chave)?.map((v) => v.numero),
+    ).toEqual([LIBERADA]);
+  // Recriada com o mesmo número, a versão não herda o que era da apagada.
+  expect(cliente.getQueryData(chaveVerificacao("A", ABERTA))).toBeUndefined();
+  expect(cliente.getQueryData(chaveChamados("A", ABERTA))).toBeUndefined();
 });

@@ -28,8 +28,8 @@ próprio processo.
   `flock`, o mecanismo é `msvcrt.locking` num byte longe do pid, com as mesmas garantias: lá o
   lock é obrigatório, e o byte travado não poderia ser lido por quem encontra o repo ocupado.
 - **Cobre o que toca a worktree, o checkpoint ou o GC, pela operação inteira.** São `criar`,
-  `atualizar` (inclusive continuar e abortar), a prévia, o `verificar` sem `--auditar` e a
-  execução de uma inscrição. Ficam de fora `consulta`, `verificar --auditar`,
+  `atualizar` (inclusive continuar e abortar), a prévia, o `verificar` sem `--auditar`, o
+  `apagar` confirmado ([050](050-apagar-versao.md)) e a execução de uma inscrição. Ficam de fora `consulta`, `verificar --auditar`,
   `reconstruir-estado` e a listagem de versões: no máximo fazem `fetch`, que o git já
   serializa nos refs, e uma colisão faz um deles falhar sem estado corrompido. A listagem
   com fetch também grava `liberada_em` nas versões que achou liberadas; isso dispensa o lock

@@ -280,6 +280,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repos/{repo}/versoes/{versao}/apagar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Previa Apagar */
+        get: operations["previa_apagar_api_repos__repo__versoes__versao__apagar_get"];
+        put?: never;
+        /** Apagar */
+        post: operations["apagar_api_repos__repo__versoes__versao__apagar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos/{repo}/versoes/{versao}/conflito": {
         parameters: {
             query?: never;
@@ -858,7 +876,7 @@ export interface components {
          * Operacao
          * @enum {string}
          */
-        Operacao: "verificar" | "previa" | "atualizar" | "continuar" | "abortar" | "criar";
+        Operacao: "verificar" | "previa" | "atualizar" | "continuar" | "abortar" | "criar" | "apagar";
         /** OrfaoDaVersao */
         OrfaoDaVersao: {
             /** Hash Origem */
@@ -890,6 +908,11 @@ export interface components {
          * @enum {string}
          */
         PecaTestavel: "prs" | "tarefas" | "repo";
+        /** PedidoApagar */
+        PedidoApagar: {
+            /** Tip Remoto */
+            tip_remoto: string;
+        };
         /** PedidoAvaliacao */
         PedidoAvaliacao: {
             /** Numero */
@@ -979,6 +1002,34 @@ export interface components {
             /** Versao */
             versao: string;
             origem: components["schemas"]["Origem"];
+        };
+        /**
+         * PreviaApagar
+         * @description O que se perde ao apagar, para a confirmacao.
+         */
+        PreviaApagar: {
+            /**
+             * Tip Remoto
+             * @default
+             */
+            tip_remoto: string;
+            /**
+             * Pick Aberto
+             * @default false
+             */
+            pick_aberto: boolean;
+            /**
+             * Alteracoes Pendentes
+             * @default false
+             */
+            alteracoes_pendentes: boolean;
+            /** Proprios */
+            proprios?: components["schemas"]["CommitRef"][];
+            /**
+             * Exige Numero
+             * @default false
+             */
+            exige_numero: boolean;
         };
         /**
          * Progresso
@@ -1848,6 +1899,74 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Execucao"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    previa_apagar_api_repos__repo__versoes__versao__apagar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo: string;
+                versao: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviaApagar"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apagar_api_repos__repo__versoes__versao__apagar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo: string;
+                versao: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoApagar"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {

@@ -70,6 +70,7 @@ export enum TipoEfeito {
   ERRO = "erro",
   RESULTADO = "resultado",
   NAVEGAR = "navegar",
+  SAIR = "sair",
   AVISAR = "avisar",
 }
 
@@ -77,6 +78,8 @@ export type Efeito =
   | { tipo: TipoEfeito.ERRO; tipoErro: TipoErro; mensagem: string }
   | { tipo: TipoEfeito.RESULTADO; resultado: Resultado }
   | { tipo: TipoEfeito.NAVEGAR; repo: string; versao: string }
+  // A versão da tela não existe mais: volta ao repo.
+  | { tipo: TipoEfeito.SAIR; repo: string; mensagem: string }
   // `destino` marca o aviso que fica na tela até fechar, com atalho para a versão.
   | {
       tipo: TipoEfeito.AVISAR;
@@ -144,12 +147,18 @@ export function concluir(
       tipo: TipoEfeito.ERRO,
       tipoErro: fim.erro?.tipo ?? TipoErro.INTERNO,
       mensagem:
-        ehAtualizacao(fim.operacao) && !naTela
+        (ehAtualizacao(fim.operacao) || fim.operacao === Operacao.APAGAR) && !naTela
           ? `${fim.repo} ${fim.versao}: falhou — ${mensagem}`
           : mensagem,
     };
   }
   if (ehAtualizacao(fim.operacao)) return naTela ? null : avisoAtualizacao(fim);
+  if (fim.operacao === Operacao.APAGAR) {
+    const mensagem = `versão ${fim.versao} apagada de ${fim.repo}`;
+    return naTela
+      ? { tipo: TipoEfeito.SAIR, repo: fim.repo, mensagem }
+      : { tipo: TipoEfeito.AVISAR, mensagem };
+  }
   if (fim.operacao === Operacao.VERIFICAR) {
     if (!aqui)
       return {

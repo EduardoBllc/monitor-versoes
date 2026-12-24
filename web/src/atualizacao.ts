@@ -124,6 +124,7 @@ function terminou(e: EstadoAtualizacao, x: Execucao): EstadoAtualizacao {
     case Operacao.CONTINUAR:
       return depoisDeAplicar(x.resultado as AtualizarResult);
     case Operacao.ABORTAR:
+    case Operacao.APAGAR:
       return INICIAL;
     case Operacao.CRIAR:
       // Criar termina num atualizar: só o pick aberto muda a fase da versão nova.
@@ -152,6 +153,7 @@ function reconectou(
         });
       case Operacao.VERIFICAR:
       case Operacao.CRIAR:
+      case Operacao.APAGAR:
         return e;
       default:
         return assertNever(x.operacao);

@@ -18,6 +18,7 @@ publicada(X.Y.Z):  liberada(X.Y.Z) OU existe branch remota X.Y.Z?
   branch remota — impede recriar do zero uma branch que outra máquina já tem. Enquanto a
   branch é nova e não publicada, recriar do zero a cada tentativa é permitido e útil (o
   `rerere` replica as resoluções), então dá para refazer a composição antes do primeiro build.
+  Para recomeçar uma já publicada, apague-a antes ([050](050-apagar-versao.md)).
 - **`liberada`** **congela**: `atualizar` recusa por completo, e o snapshot das atribuições
   vira imutável. Tag só nasce quando a versão sai em produção, então "com tag" = imutável.
   Tarefa esquecida vai para a **próxima versão em construção**

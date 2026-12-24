@@ -10,6 +10,7 @@ export type ChamadoConsultado = Esquemas["ChamadoConsultado"];
 export type CommitRef = Esquemas["CommitRef"];
 export type Sugestao = Esquemas["Sugestao"];
 export type Avaliacao = Esquemas["Avaliacao"];
+export type PreviaApagar = Esquemas["PreviaApagar"];
 export type InscricaoVista = Esquemas["InscricaoVista"];
 export type AtualizarResult = Esquemas["AtualizarResult"];
 export type OrfaoDaVersao = Esquemas["OrfaoDaVersao"];

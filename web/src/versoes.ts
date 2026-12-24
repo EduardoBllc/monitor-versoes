@@ -38,6 +38,19 @@ export function invalidarFetch(cliente: QueryClient, repo: string): void {
   });
 }
 
+/** Tira a versão apagada do cache; as listas se releem, mas sem mostrá-la enquanto isso. */
+export function esquecerVersao(cliente: QueryClient, repo: string, versao: string): void {
+  for (const origem of Object.values(OrigemVersoes)) {
+    const queryKey = chaveVersoes(repo, origem);
+    cliente.setQueryData<VersaoListada[]>(queryKey, (lista) =>
+      lista?.filter((v) => v.numero !== versao),
+    );
+    void cliente.invalidateQueries({ queryKey, exact: true });
+  }
+  cliente.removeQueries({ queryKey: chaveVerificacao(repo, versao), exact: true });
+  cliente.removeQueries({ queryKey: chaveChamados(repo, versao), exact: true });
+}
+
 const SO_GRAVADAS = "?gravadas=true";
 
 export const consultaVersoes = (repo: string, origem: OrigemVersoes) => ({

@@ -191,3 +191,14 @@ it("criar com pick aberto deixa a versão nova bloqueada", () => {
     ).toBe(FaseAtualizacao.OCIOSA);
   }
 });
+
+it.each([
+  [EstadoExecucao.CONCLUIDA, FaseAtualizacao.OCIOSA],
+  [EstadoExecucao.FALHOU, FaseAtualizacao.BLOQUEADA],
+])("apagar %s com pick aberto deixa a versão %s", (estado, fase) => {
+  const e = proximo(bloqueada, {
+    tipo: TipoEventoAtualizacao.TERMINOU,
+    execucao: execucao(Operacao.APAGAR, null, estado),
+  });
+  expect(e.fase).toBe(fase);
+});

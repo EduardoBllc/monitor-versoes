@@ -18,6 +18,7 @@ export interface PropsAcoesVersao {
   aoContinuar: () => void;
   aoAbortar: () => void;
   aoOrfaos: () => void;
+  aoApagar: () => void;
 }
 
 export function AcoesVersao(p: PropsAcoesVersao): JSX.Element {
@@ -76,6 +77,16 @@ export function AcoesVersao(p: PropsAcoesVersao): JSX.Element {
           <Button variant="light" disabled={semOrfaos} onClick={p.aoOrfaos}>
             Órfãos
           </Button>
+          {!p.liberada && (
+            <Button
+              variant="subtle"
+              color="red"
+              disabled={semAcao}
+              onClick={p.aoApagar}
+            >
+              Apagar versão
+            </Button>
+          )}
         </Group>
       </Tooltip>
     </Group>
