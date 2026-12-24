@@ -13,7 +13,13 @@ from textual.widgets import Button, Checkbox, Input, OptionList, Select, Static
 
 import motor.novidades as modulo_novidades
 import motor.tui as tui
-from motor.domain.types import CommitRef, JulgamentoOrfao, VersionStatus
+from motor.domain.types import (
+    CommitRef,
+    JulgamentoOrfao,
+    TipsDaBranch,
+    VersionStatus,
+)
+from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
 from motor.engine.consultar import ChamadoConsultado
 from motor.engine.orfaos import OrfaoDaVersao
@@ -306,6 +312,8 @@ def test_run_tui_liga_os_runners_reais_e_compartilha_o_slot(monkeypatch):
         (app._listar_sem_entrega, esperado.listar_sem_entrega),
         (app._marcar_sem_entrega, esperado.marcar_sem_entrega),
         (app._desmarcar_sem_entrega, esperado.desmarcar_sem_entrega),
+        (app._previa_apagar, esperado.previa_apagar),
+        (app._apagar, esperado.apagar_repo),
     ]
     for obtido, previsto in ligados:
         assert isinstance(obtido, partial) and isinstance(previsto, partial)
@@ -2806,3 +2814,122 @@ def test_app_avisa_versao_nova_ao_abrir(monkeypatch):
         "Versão 0.3.0 disponível (você tem 0.2.0): monitor-versoes atualizar-motor",
         "warning",
     ) in avisos
+
+
+# -- apagar versão ------------------------------------------------------------
+
+_PUBLICADA = PreviaApagar(
+    tips=TipsDaBranch(local="cafe1234", remoto="cafe1234"),
+    pick_aberto=True,
+    proprios=[CommitRef(hash_origem="fbc3c915ab", msg="pipeline [skip ci]\ncorpo")],
+    exige_numero=True,
+)
+
+
+def _app_apagar(
+    previa: PreviaApagar,
+    apagadas: list[tuple[str, str, TipsDaBranch]],
+    liberada: bool = False,
+) -> MotorTUI:
+    versao = VersionOption(numero="14.0.0", liberada=liberada)
+
+    return MotorTUI(
+        Runners(
+            carregar_repos=lambda: [_REPO_PREVIA],
+            carregar_versoes=lambda opcao: [] if apagadas else [versao],
+            executar=_nunca_executa,
+            previa_apagar=lambda opcao, numero: previa,
+            apagar_repo=lambda opcao, numero, tips: apagadas.append(
+                (opcao.nome, numero, tips)
+            ),
+        )
+    )
+
+
+async def _abrir_apagar(app, pilot) -> None:
+    app.query_one("#repo", Select).value = _REPO_PREVIA
+    await pilot.pause()
+    await app.workers.wait_for_complete()
+    select = app.query_one("#versao", Select)
+    select.value = select._options[1][1]
+    await pilot.pause()
+    await app.workers.wait_for_complete()
+    await pilot.press("x")
+    await pilot.pause()
+    await app.workers.wait_for_complete()
+    await pilot.pause()
+
+
+def test_app_apagar_publicada_so_apaga_com_o_numero_digitado():
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
+
+    async def executar_fluxo() -> None:
+        app = _app_apagar(_PUBLICADA, apagadas)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await _abrir_apagar(app, pilot)
+            resumo = _texto(app.screen.query_one("#apagar-resumo", Static).content)
+            assert "fbc3c915 pipeline [skip ci]" in resumo
+            assert "Cherry-pick aberto" in resumo
+
+            numero = app.screen.query_one("#apagar-numero", Input)
+            numero.value = "13.0.0"
+            await pilot.pause()
+            await pilot.click("#apagar-sim")
+            await pilot.pause()
+            assert apagadas == []
+
+            numero.value = "14.0.0"
+            await pilot.pause()
+            await _clicar_e_esperar(app, pilot, "#apagar-sim")
+
+            assert apagadas == [(_REPO_PREVIA.nome, "14.0.0", _PUBLICADA.tips)]
+            # A lista recarregou sem ela e nada ficou selecionado.
+            assert app.query_one("#versao", Select).selection is None
+
+    asyncio.run(executar_fluxo())
+
+
+@pytest.mark.parametrize("confirma", [True, False])
+def test_app_apagar_so_local_pede_so_um_sim(confirma):
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
+
+    async def executar_fluxo() -> None:
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), apagadas)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await _abrir_apagar(app, pilot)
+            await _clicar_e_esperar(
+                app, pilot, "#apagar-sim" if confirma else "#apagar-nao"
+            )
+            assert bool(apagadas) is confirma
+
+    asyncio.run(executar_fluxo())
+
+
+def test_app_nao_oferece_apagar_versao_liberada():
+    async def executar_fluxo() -> None:
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), [], liberada=True)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await _abrir_apagar(app, pilot)
+            assert not app.screen.query("#apagar-sim")
+
+    asyncio.run(executar_fluxo())
+
+
+def test_app_apagar_com_repo_ocupado_e_recusado():
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
+
+    async def executar_fluxo() -> None:
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), apagadas)
+        async with app.run_test(size=(120, 36)) as pilot:
+            await app.workers.wait_for_complete()
+            await _abrir_apagar(app, pilot)
+            with _travar_previa():
+                await _clicar_e_esperar(app, pilot, "#apagar-sim")
+                tela = _texto(app.query_one("#resultado", Static).content)
+            assert _OCUPADO in tela
+            assert apagadas == []
+
+    asyncio.run(executar_fluxo())

@@ -12,6 +12,7 @@ export enum Operacao {
   CONTINUAR = "continuar",
   ABORTAR = "abortar",
   CRIAR = "criar",
+  APAGAR = "apagar",
 }
 
 export enum EstadoExecucao {

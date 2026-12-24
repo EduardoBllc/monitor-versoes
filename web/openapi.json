@@ -967,6 +967,110 @@
         }
       }
     },
+    "/api/repos/{repo}/versoes/{versao}/apagar": {
+      "get": {
+        "summary": "Previa Apagar",
+        "operationId": "previa_apagar_api_repos__repo__versoes__versao__apagar_get",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Versao"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviaApagar"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Apagar",
+        "operationId": "apagar_api_repos__repo__versoes__versao__apagar_post",
+        "parameters": [
+          {
+            "name": "repo",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Repo"
+            }
+          },
+          {
+            "name": "versao",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Versao"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TipsDaBranch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Execucao"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/repos/{repo}/versoes/{versao}/conflito": {
       "get": {
         "summary": "Ler Conflito",
@@ -2450,7 +2554,8 @@
           "atualizar",
           "continuar",
           "abortar",
-          "criar"
+          "criar",
+          "apagar"
         ],
         "title": "Operacao"
       },
@@ -2819,6 +2924,41 @@
         ],
         "title": "PluginInstalado"
       },
+      "PreviaApagar": {
+        "properties": {
+          "tips": {
+            "$ref": "#/components/schemas/TipsDaBranch"
+          },
+          "pick_aberto": {
+            "type": "boolean",
+            "title": "Pick Aberto",
+            "default": false
+          },
+          "alteracoes_pendentes": {
+            "type": "boolean",
+            "title": "Alteracoes Pendentes",
+            "default": false
+          },
+          "proprios": {
+            "items": {
+              "$ref": "#/components/schemas/CommitRef"
+            },
+            "type": "array",
+            "title": "Proprios"
+          },
+          "exige_numero": {
+            "type": "boolean",
+            "title": "Exige Numero",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "tips"
+        ],
+        "title": "PreviaApagar",
+        "description": "O que se perde ao apagar, para a confirmacao."
+      },
       "Progresso": {
         "properties": {
           "fase": {
@@ -3117,6 +3257,23 @@
           "local"
         ],
         "title": "TipoOrigem"
+      },
+      "TipsDaBranch": {
+        "properties": {
+          "local": {
+            "type": "string",
+            "title": "Local",
+            "default": ""
+          },
+          "remoto": {
+            "type": "string",
+            "title": "Remoto",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "TipsDaBranch",
+        "description": "Para onde a branch aponta em cada lado; \"\" = não existe nele.\n\n`remoto` é o do remoto agora, não o da ref de rastreamento, que sobrevive à\nbranch apagada por outra máquina."
       },
       "UltimaExecucao": {
         "properties": {

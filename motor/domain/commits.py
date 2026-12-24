@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from motor.domain.referencia import Referencia, regex_de_extracao, regex_do_chamado
 from motor.domain.types import CommitRef
 
@@ -28,6 +30,15 @@ def extrair_chamado(msg: str, ref: Referencia) -> str | None:
     """
     m = regex_de_extracao(ref).search(msg)
     return None if m is None else m.group("id")
+
+
+_ORIGEM_DE_PICK = re.compile(r"\(cherry picked from commit ([^)\s]+)\)")
+
+
+def origens_de_pick(msg: str) -> list[str]:
+    """Os commits de origem nos trailers `-x`. Pick de um pick acumula um por
+    passagem."""
+    return _ORIGEM_DE_PICK.findall(msg)
 
 
 def agrupar_por_chamado(commits: list[CommitRef]) -> dict[str, list[CommitRef]]:

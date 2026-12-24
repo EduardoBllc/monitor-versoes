@@ -1,6 +1,10 @@
 import { Button } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 
+export const esquecerPendencia = (id: string): void => {
+  notifications.hide(id);
+};
+
 // Fica até o operador fechar: um pick aberto não pode passar despercebido.
 export function notificarPendencia(
   id: string,

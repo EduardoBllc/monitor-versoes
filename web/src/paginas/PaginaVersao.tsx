@@ -9,6 +9,7 @@ import { AcoesVersao } from "../componentes/AcoesVersao";
 import { TEXTO_INDISPONIVEL } from "../componentes/LinhaVersao";
 import type { EstadoConflitoWeb } from "../componentes/EditorConflito";
 import { ModalAbortar } from "../componentes/ModalAbortar";
+import { ModalApagar } from "../componentes/ModalApagar";
 import { ModalConfirmarLote } from "../componentes/ModalConfirmarLote";
 import { ModalOrfaos } from "../componentes/ModalOrfaos";
 import { PainelBloqueio } from "../componentes/PainelBloqueio";
@@ -52,6 +53,7 @@ export function PaginaVersao({
   const { execucoes } = operacoes;
   const [orfaos, setOrfaos] = useState(false);
   const [abortando, setAbortando] = useState(false);
+  const [apagando, setApagando] = useState(false);
   const [resolvendo, setResolvendo] = useState(false);
   const [conflitoWeb, setConflitoWeb] = useState(CONFLITO_ABRINDO);
   const repos = useQuery(consultaRepos);
@@ -136,6 +138,7 @@ export function PaginaVersao({
           aoContinuar={continuar}
           aoAbortar={() => setAbortando(true)}
           aoOrfaos={() => setOrfaos(true)}
+          aoApagar={() => setApagando(true)}
         />
       </Group>
       <Veredito gravada={verificacao.data} erro={verificacao.error} />
@@ -197,6 +200,19 @@ export function PaginaVersao({
           operacoes.abortar(repo, versao);
         }}
         aoFechar={() => setAbortando(false)}
+      />
+      <ModalApagar
+        repo={repo}
+        versao={versao}
+        aberto={apagando}
+        travaMotor={travaMotor}
+        aoConfirmar={(tips) => {
+          setApagando(false);
+          // Fecha o editor de conflito: a guarda de saída barraria a volta ao repo.
+          setResolvendo(false);
+          operacoes.apagar(repo, versao, tips);
+        }}
+        aoFechar={() => setApagando(false)}
       />
       <Modal
         opened={atualizacao.fase === FaseAtualizacao.CONCLUIDA}

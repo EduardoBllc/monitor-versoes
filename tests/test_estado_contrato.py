@@ -28,6 +28,7 @@ from motor.adapters.estado.fake import FakeEstado
 from motor.domain.types import (
     Atribuicao,
     CommitRef,
+    Exclusion,
     JulgamentoOrfao,
     PrIndex,
     RepoInfo,
@@ -695,3 +696,84 @@ def test_versoes_lista_as_do_repo(estado):
 def test_versoes_de_repo_desconhecido_recusa(estado):
     with pytest.raises(NaoEncontrado):
         estado.versoes("outro")
+
+
+# -- apagar versao -------------------------------------------------------------
+
+
+def _semear_exclusao(estado, versao_numero: str | None, hash_: str) -> None:
+    # A porta so le exclusoes: quem as grava e o operador, no banco.
+    if isinstance(estado, FakeEstado):
+        estado._exclusoes.setdefault(REPO, []).append(
+            Exclusion(hash_, versao_numero, "m")
+        )
+        return
+    estado.sessao.execute(
+        text(
+            "insert into exclusao (repo_id, hash_origem, versao_numero, motivo) "
+            "select id, :h, :v, 'm' from repo where nome = :r"
+        ),
+        {"h": hash_, "v": versao_numero, "r": REPO},
+    )
+    estado.sessao.commit()
+
+
+def _semear_versao(estado, numero: str) -> None:
+    estado.registrar_versao(REPO, _base(numero))
+    estado.substituir_atribuicoes(
+        REPO, numero, [Atribuicao("255514", numero, "aplicado", ["aaa"])]
+    )
+    estado.gravar_verificacao(REPO, numero, _verificacao())
+    estado.julgar_orfao(REPO, JulgamentoOrfao("bbb", numero, None, "m"))
+    _semear_exclusao(estado, numero, "ccc")
+
+
+def test_apagar_versao_leva_so_o_que_e_dela(estado):
+    _semear_versao(estado, "13.34.0")
+    _semear_versao(estado, "13.35.0")
+    _semear_exclusao(estado, None, "ddd")
+    estado.marcar_sem_entrega(REPO, "123", "m")
+
+    estado.apagar_versao(REPO, "13.34.0")
+
+    assert [v.numero for v in estado.versoes(REPO)] == ["13.35.0"]
+    assert estado.atribuicoes(REPO, "13.34.0") == []
+    assert [a.chamado for a in estado.atribuicoes(REPO, "13.35.0")] == ["255514"]
+    assert estado.verificacao(REPO, "13.35.0") is not None
+    assert [j.versao_numero for j in estado.julgamentos_orfao(REPO)] == ["13.35.0"]
+    assert [(e.hash_origem, e.versao_numero) for e in estado.exclusoes(REPO)] == [
+        ("ccc", "13.35.0"),
+        ("ddd", None),
+    ]
+    assert estado.sem_entrega(REPO) == {"123": "m"}
+
+
+def test_versao_apagada_e_registrada_de_novo_comeca_limpa(estado):
+    _semear_versao(estado, "13.34.0")
+    estado.apagar_versao(REPO, "13.34.0")
+
+    estado.registrar_versao(REPO, replace(_base(), base_commit="bbb222"))
+
+    assert estado.versao(REPO, "13.34.0").base_commit == "bbb222"
+    assert estado.atribuicoes(REPO, "13.34.0") == []
+    assert estado.verificacao(REPO, "13.34.0") is None
+    assert estado.julgamentos_orfao(REPO) == []
+
+
+def test_apagar_versao_ausente_leva_a_exclusao_que_sobrou(estado):
+    _semear_exclusao(estado, "13.34.0", "ccc")
+
+    estado.apagar_versao(REPO, "13.34.0")
+
+    assert estado.exclusoes(REPO) == []
+
+
+def test_apagar_versao_liberada_recusa_e_preserva_o_snapshot(estado):
+    _semear_versao(estado, "13.34.0")
+    estado.marcar_liberadas(REPO, {"13.34.0": QUANDO})
+
+    with pytest.raises(RecusaDeInvariante):
+        estado.apagar_versao(REPO, "13.34.0")
+
+    assert [a.chamado for a in estado.atribuicoes(REPO, "13.34.0")] == ["255514"]
+    assert [e.hash_origem for e in estado.exclusoes(REPO)] == ["ccc"]

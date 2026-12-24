@@ -1646,3 +1646,50 @@ def test_avancar_para_remota_divergente_levanta(tmp_path):
 
     with pytest.raises(MotorError):
         g.avancar_para_remota("13.35.0")
+
+
+def test_situacao_da_branch_acusa_checkout_fora_das_worktrees_do_motor(tmp_path):
+    """O `branch -D` recusaria a branch em checkout noutro lugar, e so depois de
+    o `origin` ja ter sido apagado.
+    """
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    repo_dir = init_repo_de_teste(repo)
+    _run_git(repo_dir, "init", "-q", "--bare", str(tmp_path / "origin.git"))
+    _run_git(repo_dir, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    fora = tmp_path / "fora"
+    _run_git(repo_dir, "worktree", "add", "-q", "-b", "13.8.0", str(fora))
+    g = new_git_subprocess(repo_dir)
+
+    assert os.path.realpath(g.situacao_da_branch("13.8.0").presa_em) == str(
+        fora.resolve()
+    )
+
+
+def test_apagar_branch_local_com_a_pasta_da_worktree_apagada_a_mao(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    g = new_git_subprocess(init_repo_de_teste(repo))
+    g.worktree_add("13.8.0", "master")
+    shutil.rmtree(g._worktree_dir("13.8.0"))
+
+    g.apagar_branch_local("13.8.0")
+
+    assert g.listar_branches() == ["master"]
+
+
+def test_situacao_da_branch_mostra_alteracao_nao_commitada(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    repo_dir = init_repo_de_teste(repo)
+    _run_git(repo_dir, "init", "-q", "--bare", str(tmp_path / "origin.git"))
+    _run_git(repo_dir, "remote", "add", "origin", str(tmp_path / "origin.git"))
+    g = new_git_subprocess(repo_dir)
+    g.worktree_add("13.8.0", "master")
+    worktree = Path(g.worktree_atual())
+    (worktree / "solto.txt").write_text("x")
+    assert not g.situacao_da_branch("13.8.0").alteracoes_pendentes
+
+    _run_git(str(worktree), "add", "solto.txt")
+
+    assert g.situacao_da_branch("13.8.0").alteracoes_pendentes

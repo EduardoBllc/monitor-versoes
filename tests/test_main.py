@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import datetime
+import io
 import os
 import pkgutil
 import subprocess
@@ -52,11 +53,12 @@ from motor.domain.types import (
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
 from motor.engine.deps import Deps
 from motor.errors import MotorError
-from motor.inscricoes import Inscricao
+from motor.inscricoes import Inscricao, caminho_arquivo, carregar, inscrever
 from motor.instalacao import PACOTE_MOTOR
 from motor.novidades import Cache, Novidade
 from motor.plugins import carregar_plugin
 from motor.servico import EstadoServico, Situacao
+from motor.trava import travar
 from tests.config_repos import rotulo_secao, secao_repo
 from tests.fontes_falsas import REFERENCIA_CH, FonteFixa
 
@@ -1865,3 +1867,83 @@ def test_falha_no_aviso_nao_derruba_o_comando(monkeypatch, capsys):
     main([_Cmd.DIAGNOSTICO])
 
     assert _MARCA_DO_AVISO not in capsys.readouterr().err
+
+
+# -- apagar -------------------------------------------------------------------
+
+
+def _responder(monkeypatch, texto: str) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO(texto))
+
+
+def _publicar(git: FakeGit, versao: str) -> None:
+    git.origin_tips[versao] = git.branches[versao]
+
+
+def _argv_apagar(tmp_path, versao: str = "13.34.0") -> list[str]:
+    return ["apagar", versao, "--repo", _repo_dir(tmp_path)]
+
+
+def test_apagar_publicada_mostra_a_previa_e_pede_o_numero(
+    bordas, tmp_path, capsys, monkeypatch
+):
+    git, estado = bordas
+    git.add_commit("h0", "m0", "hotfix direto\n\ncorpo", D)
+    git.branches["13.34.0"] = "h0"
+    _publicar(git, "13.34.0")
+    estado.registrar_versao("webapp", VersaoInfo(numero="13.34.0"))
+    inscricoes = caminho_arquivo()
+    for versao in ("13.34.0", "13.33.0"):
+        inscrever(inscricoes, Inscricao("webapp", versao, datetime.timedelta(hours=1)))
+    _responder(monkeypatch, "13.34.0\n")
+
+    main(_argv_apagar(tmp_path))
+
+    saida = capsys.readouterr().out
+    assert "h0" in saida and "hotfix direto" in saida and "corpo" not in saida
+    assert "digite 13.34.0" in saida
+    assert "13.34.0" not in git.origin_tips
+    assert "13.34.0" not in git.branches
+    assert estado.versao("webapp", "13.34.0") is None
+    assert [i.versao for i in carregar(inscricoes)] == ["13.33.0"]
+
+
+@pytest.mark.parametrize("resposta", ["", "\n", "s\n", "13.33.0\n"])
+def test_apagar_publicada_sem_o_numero_certo_nao_apaga(
+    bordas, tmp_path, monkeypatch, resposta
+):
+    git, _ = bordas
+    _publicar(git, "13.34.0")
+    _responder(monkeypatch, resposta)
+
+    with pytest.raises(SystemExit) as saida:
+        main(_argv_apagar(tmp_path))
+
+    assert saida.value.code == 1
+    assert "13.34.0" in git.origin_tips
+    assert "13.34.0" in git.branches
+
+
+@pytest.mark.parametrize(("resposta", "apagou"), [("s\n", True), ("\n", False)])
+def test_apagar_so_local_sem_commit_proprio_pede_so_um_sim(
+    bordas, tmp_path, monkeypatch, resposta, apagou
+):
+    git, _ = bordas
+    _responder(monkeypatch, resposta)
+
+    with contextlib.nullcontext() if apagou else pytest.raises(SystemExit, match="1"):
+        main(_argv_apagar(tmp_path))
+
+    assert ("13.34.0" not in git.branches) is apagou
+
+
+def test_apagar_com_o_repo_ocupado_nao_apaga(bordas, tmp_path, monkeypatch):
+    git, _ = bordas
+    argv = _argv_apagar(tmp_path)
+    _responder(monkeypatch, "s\n")
+
+    with travar("webapp", str(tmp_path / "webapp")), pytest.raises(SystemExit) as e:
+        main(argv)
+
+    assert e.value.code == 1
+    assert "13.34.0" in git.branches

@@ -44,6 +44,7 @@ from motor.domain.commits import agrupar_por_chamado
 from motor.domain.inscricao import Desfecho, Resultado
 from motor.domain.referencia import FonteReferencia, formatar_referencia
 from motor.domain.types import CommitRef, VersionStatus
+from motor.engine.apagar import previa_apagar
 from motor.engine.atualizar import (
     AtualizarResult,
     AtualizarStatus,
@@ -95,6 +96,7 @@ from motor.montagem import (
     montar_notificador,
 )
 from motor.novidades import linha_aviso, novidades_do_cache
+from motor.operacoes import apagar_versao, resumo_da_previa
 from motor.progresso import Progresso, RelatorProgresso, silencioso
 from motor.trava import Trava, exigir_sem_atualizacao, travar
 
@@ -468,6 +470,12 @@ def _build_parser() -> argparse.ArgumentParser:
         "criar", parents=[comum], help="cria a branch da versao a partir das tasks"
     )
 
+    sub.add_parser(
+        "apagar",
+        parents=[comum],
+        help="apaga a versao do origin, do clone e do estado, sob confirmacao",
+    )
+
     p_inc = sub.add_parser(
         "atualizar",
         parents=[comum],
@@ -800,7 +808,8 @@ def _trava_do_comando(
 
     As leituras (`consulta`, `verificar --auditar`, `reconstruir-estado`)
     rodam com o repo ocupado: decisão 032. A auditoria ainda respeita a
-    atualização agendada, que a mataria no meio (decisão 047).
+    atualização agendada, que a mataria no meio (decisão 047). O `apagar` trava
+    sozinho, depois da confirmação, para não segurar o repo na pergunta.
     """
     if args.comando in {"criar", "atualizar"} or (
         args.comando == "verificar" and not args.auditar
@@ -809,6 +818,31 @@ def _trava_do_comando(
     if args.comando == "verificar":
         exigir_sem_atualizacao()
     return contextlib.nullcontext()
+
+
+def _confirmou(pergunta: str, esperado: str) -> bool:
+    print(pergunta, end="", flush=True)
+    # Entrada fechada lê "", que nunca é o esperado: sem resposta, não confirma.
+    return sys.stdin.readline().strip().lower() == esperado
+
+
+def _apagar(args: argparse.Namespace, deps: Deps) -> None:
+    previa = previa_apagar(deps, args.versao)
+    _limpar_progresso(deps.progresso)
+    print(f"Apagar {args.versao} de {args.repo}")
+    for linha in resumo_da_previa(previa):
+        print(f"  {linha}")
+    confirmou = (
+        _confirmou(f"digite {args.versao} para confirmar: ", args.versao)
+        if previa.exige_numero
+        else _confirmou("apagar? [s/N] ", "s")
+    )
+    if not confirmou:
+        raise ErroDeEntrada("nao confirmado - nada foi apagado")
+    with _travar(args.repo):
+        apagar_versao(deps, args.versao, previa.tips)
+    _limpar_progresso(deps.progresso)
+    print(f"versao {args.versao} apagada")
 
 
 def _despachar(args: argparse.Namespace, deps: Deps) -> None:
@@ -820,6 +854,8 @@ def _despachar(args: argparse.Namespace, deps: Deps) -> None:
         imprimir_status(status, deps.referencia)
     elif args.comando == "criar":
         imprimir_atualizacao(criar(deps, args.versao), deps.referencia)
+    elif args.comando == "apagar":
+        _apagar(args, deps)
     elif args.comando == "atualizar":
         if args.abortar:
             atualizar_abort(deps, args.versao)

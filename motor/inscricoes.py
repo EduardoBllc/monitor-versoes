@@ -208,6 +208,14 @@ def remover(caminho: Path, repo: str, versao: str) -> None:
     salvar(caminho, restantes)
 
 
+def esquecer(caminho: Path, repo: str, versao: str) -> None:
+    """`remover` para a versão apagada, que pode não ter inscrição."""
+    atuais = carregar(caminho)
+    restantes = [i for i in atuais if (i.repo, i.versao) != (repo, versao)]
+    if len(restantes) != len(atuais):
+        salvar(caminho, restantes)
+
+
 def vencidas(inscricoes: list[Inscricao], agora: datetime) -> list[Inscricao]:
     return [
         i

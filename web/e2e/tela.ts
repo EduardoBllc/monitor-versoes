@@ -12,6 +12,7 @@ export enum Acao {
   CONTINUAR = "Continuar",
   REGISTRAR_VAZIO = "Registrar vazio",
   ABORTAR = "Abortar",
+  APAGAR = "Apagar versão",
   NOVA_VERSAO = "Nova versão",
   ORFAOS = "Órfãos",
   CONFIGURACAO = "Configuração",
@@ -35,6 +36,7 @@ enum Campo {
 enum Dialogo {
   ATUALIZACAO = "Atualização",
   ABORTAR = "Abortar cherry-pick",
+  PREFIXO_APAGAR = "Apagar",
   PREFIXO_LOTE = "Atualizar",
   NOVA_VERSAO = "Nova versão",
   PREFIXO_ORFAOS = "Órfãos de",
@@ -42,6 +44,7 @@ enum Dialogo {
 }
 
 enum Botao {
+  APAGAR = "Apagar versão",
   APLICAR_LOTE = "Aplicar e publicar",
   ABORTAR = "Abortar",
   CRIAR = "Criar e publicar",
@@ -72,6 +75,8 @@ enum Aviso {
   INICIO_VERSAO_EXISTENTE = "versao",
   FIM_VERSAO_EXISTENTE = "ja existe",
   PREFIXO_JULGADO = "pertence a",
+  PUBLICADA = "sim, publicada",
+  PICK_DESCARTADO = "será descartado",
   NUNCA_EXECUTOU = "nunca executou",
   PREFIXO_TESTE_OK = "✓",
   CONFIG_SALVA = "Configuração salva",
@@ -336,6 +341,57 @@ export async function criarVersaoSugerida(
   await sugestaoDeVersao(page, numero).click();
   await criarEPublicar(page).click();
   await tituloDaVersao(page).filter({ hasText: comecaCom(numero) }).waitFor();
+}
+
+// Apagar
+
+const dialogoApagar = (page: Page, repo: string, versao: string): Locator =>
+  dialogo(page, `${Dialogo.PREFIXO_APAGAR} ${versao} de ${repo}`);
+
+/** Abre a confirmação de apagar e espera a prévia do que se perde. */
+export async function abrirApagar(page: Page, repo: string, versao: string): Promise<void> {
+  await acao(page, Acao.APAGAR).click();
+  await confirmarApagar(page, repo, versao).waitFor();
+}
+
+export function confirmarApagar(page: Page, repo: string, versao: string): Locator {
+  return botao(dialogoApagar(page, repo, versao), Botao.APAGAR);
+}
+
+export async function digitarNumeroParaApagar(
+  page: Page,
+  repo: string,
+  versao: string,
+  numero: string,
+): Promise<void> {
+  await dialogoApagar(page, repo, versao).getByRole("textbox").fill(numero);
+}
+
+export function avisoBranchPublicada(page: Page, repo: string, versao: string): Locator {
+  return dialogoApagar(page, repo, versao).getByText(Aviso.PUBLICADA, { exact: true });
+}
+
+export function commitQueSePerde(
+  page: Page,
+  repo: string,
+  versao: string,
+  assunto: string,
+): Locator {
+  return dialogoApagar(page, repo, versao).getByText(trecho(assunto));
+}
+
+export function avisoPickDescartado(page: Page, repo: string, versao: string): Locator {
+  return dialogoApagar(page, repo, versao).getByText(Aviso.PICK_DESCARTADO, { exact: true });
+}
+
+/** A versão na lista da página do repo aberta. */
+export function versaoNaLista(page: Page, numero: string): Locator {
+  return pagina(page).getByRole("link", { name: comecaCom(numero) });
+}
+
+/** O título da página do repo, para onde a web volta depois de apagar. */
+export function tituloDoRepo(page: Page, repo: string): Locator {
+  return page.getByRole("heading", { level: 2, name: repo, exact: true });
 }
 
 // Previstas

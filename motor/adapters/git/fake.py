@@ -10,8 +10,9 @@ import datetime
 import re
 from dataclasses import dataclass, field, replace
 
+from motor.domain.commits import origens_de_pick
 from motor.domain.conflito import Estagios
-from motor.domain.types import CommitRef
+from motor.domain.types import CommitRef, SituacaoDaBranch, TipsDaBranch
 from motor.domain.worktrees import worktrees_a_remover
 from motor.errors import MotorError, NaoEncontrado, RecusaDeInvariante
 from motor.ports import CherryPickOutcome, MergePrediction
@@ -50,6 +51,13 @@ class FakeGit:
     # (branch homonima ou o proprio nome como hash).
     tag_commits: dict[str, str] = field(default_factory=dict)
     remotes: dict[str, bool] = field(default_factory=dict)
+    # refs/heads/<nome> -> hash no proprio remoto: o que o `ls-remote` responde.
+    # `remote_refs` e a copia local dele, que pode estar velha.
+    origin_tips: dict[str, str] = field(default_factory=dict)
+    # fixture: branch com alteracao nao commitada na worktree.
+    alteracoes_pendentes: set[str] = field(default_factory=set)
+    # fixture: branch -> checkout dela fora das worktrees do motor.
+    presas: dict[str, str] = field(default_factory=dict)
     remote_urls: dict[str, str] = field(default_factory=dict)
     files: dict[str, dict[str, bytes]] = field(default_factory=dict)
 
@@ -448,6 +456,70 @@ class FakeGit:
         if branch not in self.branches:
             raise NaoEncontrado(f"branch {branch} nao existe")
         self.remotes[branch] = True
+        self.origin_tips[branch] = self.branches[branch]
+
+    def situacao_da_branch(self, branch: str, /) -> SituacaoDaBranch:
+        return SituacaoDaBranch(
+            tips=TipsDaBranch(
+                local=self.branches.get(branch, ""),
+                remoto=self.origin_tips.get(branch, ""),
+            ),
+            pick_aberto=self._pick_aberto_em(branch),
+            alteracoes_pendentes=branch in self.alteracoes_pendentes,
+            presa_em=self.presas.get(branch, ""),
+        )
+
+    def _pick_aberto_em(self, branch: str) -> bool:
+        return self._pending_pick != "" and self._current_branch == branch
+
+    def _ancestrais(self, tips: list[str]) -> dict[str, None]:
+        """Os tips e seus ancestrais, sem repeticao, na ordem em que aparecem."""
+        vistos: dict[str, None] = {}
+        for tip in tips:
+            h = tip
+            while h in self.commits and h not in vistos:
+                vistos[h] = None
+                h = self.commits[h].parent
+        return vistos
+
+    def commits_proprios(
+        self, principal: str, branch: str, tip_remoto: str, /
+    ) -> list[CommitRef]:
+        refs = [self.branches, self.remote_refs]
+        tips = [r[branch] for r in refs if branch in r]
+        if tip_remoto:
+            if tip_remoto not in self.commits:
+                raise NaoEncontrado(f"commit {tip_remoto} nao esta no clone")
+            tips.append(tip_remoto)
+        outros = [h for r in refs for nome, h in r.items() if nome != branch]
+        alheios = self._ancestrais([*outros, *self.tag_commits.values()])
+        da_principal = self._ancestrais([self.resolve_ref(principal)])
+        patches = {self._patch_id_conhecido(h) for h in da_principal}
+        return [
+            self.commit_meta(h)
+            for h in self._ancestrais(tips)
+            if h not in alheios
+            and self._patch_id_conhecido(h) not in patches
+            and da_principal.keys().isdisjoint(origens_de_pick(self.commits[h].msg))
+        ]
+
+    def apagar_branch_remota(self, remote: str, branch: str, tip: str, /) -> None:
+        if self.origin_tips.get(branch) != tip:
+            raise MotorError(f"{branch} nao esta em {tip} no remoto {remote}")
+        del self.origin_tips[branch]
+        self.remotes.pop(branch, None)
+        self.remote_refs.pop(branch, None)
+
+    def apagar_branch_local(self, branch: str, /) -> None:
+        if self._pick_aberto_em(branch):
+            self.abort_cherry_pick()
+        self.branches.pop(branch, None)
+        self.remote_refs.pop(branch, None)
+        self.files.pop(branch, None)
+        self.alteracoes_pendentes.discard(branch)
+        if branch in self.worktrees_mru:
+            self.worktrees_mru.remove(branch)
+            self.removed_worktrees.append(branch)
 
     def avancar_para_remota(self, branch: str, /) -> None:
         if branch in self.remote_refs:

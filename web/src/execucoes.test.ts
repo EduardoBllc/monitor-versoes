@@ -44,6 +44,20 @@ it("criar terminando em outro repo avisa e não navega", () => {
   );
 });
 
+it("apagar a versão da tela volta ao repo; de outra tela, só avisa", () => {
+  const apagada = fim("A", Operacao.APAGAR);
+  expect(concluir(SEM_EXECUCOES, apagada, "A", "14.0.0")).toMatchObject({
+    tipo: TipoEfeito.SAIR,
+    repo: "A",
+  });
+  expect(concluir(SEM_EXECUCOES, apagada, "A", "13.0.0")?.tipo).toBe(
+    TipoEfeito.AVISAR,
+  );
+  expect(concluir(SEM_EXECUCOES, apagada, "B", "14.0.0")?.tipo).toBe(
+    TipoEfeito.AVISAR,
+  );
+});
+
 it("resultado carrega repo, versão e auditar", () => {
   const e = iniciar(SEM_EXECUCOES, "A", true).estado;
   expect(concluir(e, fim("A", Operacao.VERIFICAR), "A")).toEqual({

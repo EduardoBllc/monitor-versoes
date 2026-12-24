@@ -35,7 +35,8 @@ from textual.widgets.option_list import Option
 from motor.config import SECAO_REPOS
 from motor.config_edicao import ler_para_edicao
 from motor.domain.commits import agrupar_por_chamado
-from motor.domain.types import CommitRef, VersionStatus
+from motor.domain.types import CommitRef, TipsDaBranch, VersionStatus
+from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import (
     AtualizarResult,
     AtualizarStatus,
@@ -57,17 +58,20 @@ from motor.inscricoes import (
 from motor.novidades import linha_aviso, novidades_para_exibir
 from motor.operacoes import (
     AbortRunner,
+    ApagarRunner,
     CriarRunner,
     DesmarcarSemEntregaRunner,
     JulgarRunner,
     MarcarSemEntregaRunner,
     OrfaosRunner,
+    PreviaApagarRunner,
     RepoOption,
     Runners,
     SemEntregaRunner,
     UpdateRunner,
     VersionOption,
     avaliar_numero,
+    resumo_da_previa,
     runners_com_progresso,
     travar_repo,
     versionamento_do_repo,
@@ -486,6 +490,71 @@ class AbortarModal(ModalScreen[bool]):
         self.dismiss(evento.button.id == "abortar-sim")
 
 
+class ApagarModal(ModalScreen[bool]):
+    """Confirmação de apagar a versão, com o que se perde.
+
+    Quando há algo que não volta (branch publicada ou commit que só existe nela),
+    a confirmação é digitar o número.
+    """
+
+    BINDINGS: ClassVar[list[BindingType]] = [("escape", "recusar", "Cancelar")]
+    DEFAULT_CSS = """
+    ApagarModal { align: center middle; }
+    ApagarModal > Vertical {
+        width: 80;
+        height: auto;
+        max-height: 80%;
+        padding: 1 2;
+        border: round $error;
+        background: $surface;
+    }
+    ApagarModal VerticalScroll { height: auto; max-height: 14; }
+    #apagar-numero { margin-top: 1; }
+    #apagar-botoes { height: auto; align-horizontal: right; padding-top: 1; }
+    #apagar-botoes Button { margin-left: 1; }
+    """
+
+    def __init__(self, previa: PreviaApagar, repo: str, versao: str) -> None:
+        super().__init__()
+        self._previa = previa
+        self._repo = repo
+        self._versao = versao
+
+    def compose(self) -> ComposeResult:
+        with Vertical() as caixa:
+            caixa.border_title = f"Apagar {self._versao} de {self._repo}"
+            caixa.border_subtitle = "esc para cancelar"
+            with VerticalScroll():
+                # Text, não str: assunto de commit com colchetes viraria markup.
+                yield Static(
+                    Text("\n".join(resumo_da_previa(self._previa))), id="apagar-resumo"
+                )
+            if self._previa.exige_numero:
+                yield Input(
+                    placeholder=f"digite {self._versao} para confirmar",
+                    id="apagar-numero",
+                )
+            with Horizontal(id="apagar-botoes"):
+                yield Button("Cancelar", id="apagar-nao")
+                yield Button(
+                    "Apagar versão",
+                    id="apagar-sim",
+                    variant="error",
+                    disabled=self._previa.exige_numero,
+                )
+
+    def on_input_changed(self, evento: Input.Changed) -> None:
+        self.query_one("#apagar-sim", Button).disabled = (
+            evento.value.strip() != self._versao
+        )
+
+    def action_recusar(self) -> None:
+        self.dismiss(False)
+
+    def on_button_pressed(self, evento: Button.Pressed) -> None:
+        self.dismiss(evento.button.id == "apagar-sim")
+
+
 class ConfirmarModal(ModalScreen[bool]):
     """O lote na tela antes do primeiro cherry-pick.
 
@@ -705,6 +774,7 @@ class MotorTUI(App[None]):
         ("u", "atualizar", "Atualizar"),
         ("a", "abortar", "Abortar"),
         ("c", "criar", "Nova versão"),
+        ("x", "apagar", "Apagar versão"),
         ("i", "inscricoes", "Inscrições"),
         ("o", "orfaos", "Órfãos"),
         ("s", "sem_entrega", "Sem entrega"),
@@ -752,6 +822,8 @@ class MotorTUI(App[None]):
         self._abortar = runners.abortar_repo
         self._consultar = runners.consultar_versao
         self._criar = runners.criar_repo
+        self._previa_apagar = runners.previa_apagar
+        self._apagar = runners.apagar_repo
         self._listar_orfaos = runners.listar_orfaos
         self._julgar_orfao = runners.julgar_orfao
         self._listar_sem_entrega = runners.listar_sem_entrega
@@ -1299,6 +1371,71 @@ class MotorTUI(App[None]):
         auditoria.value = False
         auditoria.display = False
         self._mostrar_atualizacao(resultado)
+
+    def action_apagar(self) -> None:
+        if self._ocupado or self._previa_apagar is None:
+            return
+        if self._repo is None or not self._repo.disponivel or self._versao is None:
+            self.notify(
+                "Selecione um repo disponível e uma versão.", severity="warning"
+            )
+            return
+        if self._versao.liberada:
+            self.notify("Versão liberada não pode ser apagada.", severity="warning")
+            return
+        if not self._ocupar_lista():
+            self._ocupar_resultado()
+        self._bloquear(True)
+        self.previa_apagar_worker(self._previa_apagar, self._repo, self._versao.numero)
+
+    @work(thread=True, exclusive=True, group="executar")
+    def previa_apagar_worker(
+        self, executar: PreviaApagarRunner, repo: RepoOption, numero: str
+    ) -> None:
+        try:
+            previa = executar(repo, numero)
+        except Exception as erro:
+            self.call_from_thread(self._falha, erro, True)
+        else:
+            self.call_from_thread(self._confirmar_apagar, repo, numero, previa)
+        finally:
+            self.call_from_thread(self._bloquear, False)
+
+    def _confirmar_apagar(
+        self, repo: RepoOption, numero: str, previa: PreviaApagar
+    ) -> None:
+        self.push_screen(
+            ApagarModal(previa, repo.nome, numero),
+            partial(self._apagar_confirmado, repo, numero, previa.tips),
+        )
+
+    def _apagar_confirmado(
+        self, repo: RepoOption, numero: str, tips: TipsDaBranch, confirmado: bool | None
+    ) -> None:
+        if not confirmado or self._apagar is None:
+            return
+        if not self._ocupar_lista():
+            self._ocupar_resultado()
+        self._bloquear(True)
+        self.apagar_worker(self._apagar, repo, numero, tips)
+
+    @work(thread=True, exclusive=True, group="executar")
+    def apagar_worker(
+        self, executar: ApagarRunner, repo: RepoOption, numero: str, tips: TipsDaBranch
+    ) -> None:
+        try:
+            with _travado(repo):
+                executar(repo, numero, tips)
+        except Exception as erro:
+            self.call_from_thread(self._falha, erro, True)
+            self.call_from_thread(self._bloquear, False)
+            return
+        # Sem `finally`: a recarga da lista ocupa a tela e se libera sozinha.
+        self.call_from_thread(self._mostrar_apagada, repo, numero)
+
+    def _mostrar_apagada(self, repo: RepoOption, numero: str) -> None:
+        self.notify(f"Versão {numero} apagada de {repo.nome}.")
+        self._selecionar_repo(repo)
 
     def action_verificar(self) -> None:
         self._iniciar_verificacao()

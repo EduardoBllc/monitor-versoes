@@ -41,6 +41,7 @@ from motor.domain.types import (
     JulgamentoOrfao,
     PrIndex,
     RepoInfo,
+    SituacaoDaBranch,
     Verificacao,
     VersaoInfo,
 )
@@ -302,6 +303,35 @@ class GitRepo(Protocol):
         """Publica branch no remoto (-u)."""
         ...
 
+    def situacao_da_branch(self, branch: str, /) -> SituacaoDaBranch:
+        """Onde a branch existe agora; consulta o `origin`. Branch que não existe
+        em lugar nenhum devolve a situação vazia, não erro."""
+        ...
+
+    def commits_proprios(
+        self, principal: str, branch: str, tip_remoto: str, /
+    ) -> list[CommitRef]:
+        """Commits que somem se a branch (local e em `origin`) for apagada.
+
+        `tip_remoto` e o da `situacao_da_branch` ("" = nao publicada): a ref de
+        rastreamento pode estar atras dele. `NaoEncontrado` se o commit nao esta
+        no clone, porque a lista sairia incompleta sem ninguem saber.
+
+        Ficam de fora os alcançáveis por outra branch ou tag e os que a
+        `principal` já tem com outro hash: patch igual, ou pick (trailer -x) de
+        um commit dela. Branch que não existe devolve lista vazia.
+        """
+        ...
+
+    def apagar_branch_remota(self, remote: str, branch: str, tip: str, /) -> None:
+        """Apaga a branch do remoto, só se ela ainda aponta para `tip`."""
+        ...
+
+    def apagar_branch_local(self, branch: str, /) -> None:
+        """Apaga a branch do clone: worktree (mesmo com pick aberto), head local
+        e ref de rastreamento. O que já não existe é ignorado."""
+        ...
+
     def avancar_para_remota(self, branch: str, /) -> None:
         """Fast-forward da worktree até origin/<branch>, sem rede; no-op sem a ref."""
         ...
@@ -445,6 +475,12 @@ class EstadoRepo(Protocol):
     ) -> None:
         """Apaga e reinsere. NaoEncontrado se a versao nao existir no estado,
         RecusaDeInvariante se ja estiver liberada."""
+        ...
+
+    def apagar_versao(self, repo: str, versao: str, /) -> None:
+        """Apaga a versao e o que e so dela: atribuicoes, verificacao,
+        julgamentos e exclusoes. Ausente nao e erro; liberada e
+        RecusaDeInvariante. O "sem entrega" fica: e do repo."""
         ...
 
     def exclusoes(self, repo: str, /) -> list[Exclusion]: ...

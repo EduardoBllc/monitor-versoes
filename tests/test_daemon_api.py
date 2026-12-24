@@ -37,7 +37,13 @@ from motor.daemon.erros import TipoErro
 from motor.daemon.execucoes import EstadoExecucao
 from motor.diagnostico import PecaTestavel
 from motor.domain.conflito import PedidoAoProvedor, PropostaDeBloco, TipoArquivo
-from motor.domain.types import JulgamentoOrfao, VersionStatus
+from motor.domain.types import (
+    CommitRef,
+    JulgamentoOrfao,
+    TipsDaBranch,
+    VersionStatus,
+)
+from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
 from motor.engine.conflito import (
     ArquivoDoConflito,
@@ -97,6 +103,7 @@ CONTEUDO = ConteudoDoConflito(TipoArquivo.CONTEUDO, "b", "o", "t", "d", VERSAO_D
 BASE_CONFLITO = f"/api/repos/{REPO}/versoes/{VERSAO}/conflito"
 REPOS = [RepoOption(REPO, CLONE), RepoOption("sem-clone", None)]
 ORFAOS = ["aaaa1111", "bbbb2222"]
+TIPS = TipsDaBranch(local="bbbb2222", remoto="cccc3333")
 DATA_ORFAO = datetime.datetime(2026, 1, 2, tzinfo=datetime.UTC)
 
 
@@ -120,6 +127,7 @@ class Ambiente:
         self.julgamentos: dict[str, JulgamentoOrfao] = {}
         self.erro_julgar: MotorError | None = None
         self.sem_entrega: dict[str, str] = {}
+        self.apagadas: list[tuple[str, str, TipsDaBranch]] = []
         self.soltar_proposta = threading.Event()
         self.proposta_iniciou = threading.Event()
         self.erro_provedor: MotorError | None = None
@@ -197,6 +205,14 @@ class Ambiente:
             verificacao_gravada=lambda repo, versao: self.gravada,
             indice_chamados=self.indice,
             versoes_locais=lambda repo: self.locais,
+            previa_apagar=lambda repo, versao: PreviaApagar(
+                tips=TIPS,
+                proprios=[CommitRef(hash_origem="h0", msg="hotfix")],
+                exige_numero=True,
+            ),
+            apagar_repo=lambda repo, versao, tips: self.apagadas.append(
+                (repo.nome, versao, tips)
+            ),
         )
 
     def listar_versoes(self, repo: RepoOption, gravadas: bool) -> list[VersaoListada]:
@@ -373,13 +389,22 @@ _ROTAS_COBERTAS = [
     ),
     (f"/api/repos/{REPO}/versoes/{VERSAO}/atualizacao/abortar", None),
     (f"/api/repos/{REPO}/versoes", {"numero": "14.0.1"}),
+    (f"/api/repos/{REPO}/versoes/{VERSAO}/apagar", {"local": "", "remoto": ""}),
 ]
 
 
 @pytest.mark.parametrize(
     ("url", "corpo"),
     _ROTAS_COBERTAS,
-    ids=["verificar", "previa", "atualizar", "continuar", "abortar", "criar"],
+    ids=[
+        "verificar",
+        "previa",
+        "atualizar",
+        "continuar",
+        "abortar",
+        "criar",
+        "apagar",
+    ],
 )
 @pytest.mark.parametrize("dono", ["repo_ocupado", "agendada", "reinstalacao"])
 def test_repo_travado_por_fora_da_409_sem_criar_execucao(
@@ -1346,4 +1371,30 @@ def test_listagem_com_fetch_sobrevive_a_falha_ao_gravar_previstas(
 
     r = cliente.get(f"/api/repos/{REPO}/versoes")
 
+    assert r.status_code == HTTPStatus.OK
+
+
+def test_apagar_confirma_com_os_tips_da_previa(
+    cliente: TestClient, amb: Ambiente
+) -> None:
+    url = f"/api/repos/{REPO}/versoes/{VERSAO}/apagar"
+
+    previa = cliente.get(url).json()
+    assert previa["exige_numero"]
+    assert [c["hash_origem"] for c in previa["proprios"]] == ["h0"]
+    assert amb.apagadas == []
+
+    r = cliente.post(url, json=previa["tips"])
+    assert r.status_code == HTTPStatus.ACCEPTED
+    _esperar(cliente)
+    assert amb.apagadas == [(REPO, VERSAO, TIPS)]
+    execucao = cliente.get(f"/api/repos/{REPO}/execucao").json()
+    assert execucao["estado"] == EstadoExecucao.CONCLUIDA
+
+
+def test_previa_de_apagar_roda_com_o_repo_ocupado(cliente: TestClient) -> None:
+    from motor.trava import travar
+
+    with travar(REPO, CLONE):
+        r = cliente.get(f"/api/repos/{REPO}/versoes/{VERSAO}/apagar")
     assert r.status_code == HTTPStatus.OK

@@ -19,7 +19,8 @@ import pytest
 from motor.adapters.git.fake import FakeGit
 from motor.adapters.git.subprocess import new_git_subprocess
 from motor.domain.conflito import Estagios
-from motor.errors import MotorError
+from motor.domain.types import SituacaoDaBranch, TipsDaBranch
+from motor.errors import MotorError, NaoEncontrado
 from motor.ports import CherryPickOutcome, GitRepo
 
 ARQUIVO = "arquivo.txt"
@@ -54,6 +55,8 @@ class Semente(Protocol):
     def ref_remota(self, nome: str, commit: str) -> None: ...
     def tag(self, nome: str, commit: str) -> None: ...
     def conflito(self, commit: str, arquivo: str) -> None: ...
+    def mesmo_patch(self, a: str, b: str) -> None: ...
+    def com_origin(self) -> None: ...
 
 
 class _SementeFake:
@@ -89,6 +92,12 @@ class _SementeFake:
         self.git.estagios_on[commit] = {
             arquivo: Estagios(None, None, None, None, binario=False)
         }
+
+    def mesmo_patch(self, a: str, b: str) -> None:
+        self.git.patch_id_por_commit |= {a: "igual", b: "igual"}
+
+    def com_origin(self) -> None:
+        """O fake não distingue o remoto configurado do ausente."""
 
 
 class _SementeGit:
@@ -141,6 +150,14 @@ class _SementeGit:
 
     def conflito(self, commit: str, arquivo: str) -> None:
         """O conteúdo dos commits já produz o conflito."""
+
+    def mesmo_patch(self, a: str, b: str) -> None:
+        """O conteúdo dos commits já produz o mesmo patch."""
+
+    def com_origin(self) -> None:
+        origin = self._repo.parent / "origin.git"
+        self._git("init", "-q", "--bare", str(origin))
+        self._git("remote", "add", "origin", str(origin))
 
 
 @pytest.fixture(params=list(Implementacao))
@@ -382,3 +399,127 @@ def test_worktree_gc_so_considera_as_versoes_conhecidas(semente):
 
     assert semente.git.worktree_gc(0, "", [V1]) == [V1]
     assert semente.git.worktree_gc(0, "", [V1, fora]) == [fora]
+
+
+# -- apagar ----------------------------------------------------------------------
+
+
+def test_commits_proprios_sao_os_que_somem_com_a_branch(semente):
+    raiz = _raiz(semente)
+    base = {ARQUIVO: "v0\n"}
+    origem = semente.commit(raiz, "origem", base | {"b": "1\n"}, CEDO)
+    igual = base | {"b": "1\n", "c": "1\n"}
+    na_principal = semente.commit(origem, "igual", igual, CEDO)
+    semente.ref_remota(PRINCIPAL, na_principal)
+
+    # Pick resolvido à mão: o patch difere, mas a origem está na principal.
+    arvore = base | {"b": "2\n"}
+    pick = semente.commit(
+        raiz, f"origem\n\n{TRAILER_PICK.format(origem)}", arvore, CEDO
+    )
+    arvore |= {"c": "1\n"}
+    mesmo = semente.commit(pick, "igual", arvore, CEDO)
+    semente.mesmo_patch(na_principal, mesmo)
+    arvore |= {"d": "1\n"}
+    herdado = semente.commit(mesmo, "herdado", arvore, CEDO)
+    semente.branch(V2, herdado)
+    arvore |= {"e": "1\n"}
+    proprio = semente.commit(herdado, "hotfix", arvore, CEDO)
+    arvore |= {"f": "1\n"}
+    origem_sumida = semente.commit(
+        proprio, f"sumida\n\n{TRAILER_PICK.format(HASH_AUSENTE)}", arvore, CEDO
+    )
+    semente.branch(V1, origem_sumida)
+    arvore |= {"g": "1\n"}
+    so_no_origin = semente.commit(origem_sumida, "outra maquina", arvore, CEDO)
+    semente.ref_remota(V1, so_no_origin)
+
+    arvore |= {"h": "1\n"}
+    # A ref de rastreamento ainda não tem este.
+    recem_empurrado = semente.commit(so_no_origin, "agora", arvore, CEDO)
+
+    principal = f"origin/{PRINCIPAL}"
+    proprios = semente.git.commits_proprios(principal, V1, recem_empurrado)
+
+    assert {c.hash_origem for c in proprios} == {
+        proprio,
+        origem_sumida,
+        so_no_origin,
+        recem_empurrado,
+    }
+    assert semente.git.commits_proprios(principal, "99.0.0", "") == []
+    with pytest.raises(NaoEncontrado):
+        semente.git.commits_proprios(principal, V1, HASH_AUSENTE)
+
+
+def test_apagar_branch_local_leva_a_worktree_com_pick_aberto(semente):
+    raiz = _raiz(semente)
+    origem = semente.commit(raiz, "origem", {ARQUIVO: "origem\n"}, CEDO)
+    base = semente.commit(raiz, "base", {ARQUIVO: "base\n"}, CEDO)
+    semente.branch(V4, base)
+    semente.ref_remota(V4, base)
+    semente.conflito(origem, ARQUIVO)
+    semente.git.use_worktree(V4)
+    semente.git.cherry_pick_x(origem)
+
+    semente.git.apagar_branch_local(V4)
+
+    assert V4 not in semente.git.listar_branches()
+    # A pasta e o registro da worktree sumiram: o mesmo número recomeça do zero.
+    semente.git.worktree_add(V4, raiz)
+    assert semente.git.resolve_ref(V4) == raiz
+    assert semente.git.pending_cherry_pick() == ("", False)
+
+
+def test_apagar_branch_local_que_nao_existe_nao_faz_nada(semente):
+    _raiz(semente)
+
+    semente.git.apagar_branch_local(V4)
+
+    assert V4 not in semente.git.listar_branches()
+
+
+def test_situacao_da_branch_antes_e_depois_de_publicar_e_apagar(semente):
+    raiz = _raiz(semente)
+    semente.com_origin()
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch()
+    semente.branch(V4, raiz)
+    semente.git.use_worktree(V4)
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
+        tips=TipsDaBranch(raiz)
+    )
+
+    semente.git.push_branch("origin", V4)
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
+        tips=TipsDaBranch(raiz, raiz)
+    )
+
+    semente.git.apagar_branch_remota("origin", V4, raiz)
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
+        tips=TipsDaBranch(raiz)
+    )
+
+
+def test_apagar_branch_remota_que_andou_e_recusado(semente):
+    raiz = _raiz(semente)
+    semente.com_origin()
+    semente.branch(V4, raiz)
+    semente.git.use_worktree(V4)
+    semente.git.push_branch("origin", V4)
+
+    with pytest.raises(MotorError):
+        semente.git.apagar_branch_remota("origin", V4, HASH_AUSENTE)
+
+    assert semente.git.situacao_da_branch(V4).tips.remoto == raiz
+
+
+def test_situacao_da_branch_mostra_o_pick_aberto(semente):
+    raiz = _raiz(semente)
+    semente.com_origin()
+    origem = semente.commit(raiz, "origem", {ARQUIVO: "origem\n"}, CEDO)
+    semente.branch(V4, semente.commit(raiz, "base", {ARQUIVO: "base\n"}, CEDO))
+    semente.conflito(origem, ARQUIVO)
+    semente.git.use_worktree(V4)
+    semente.git.cherry_pick_x(origem)
+
+    assert semente.git.situacao_da_branch(V4).pick_aberto

@@ -10,6 +10,13 @@ from motor.services.base_resolver import BaseResolver
 from motor.services.catalogo import Catalogo
 from motor.services.publication_gate import PublicationGate
 
+ARQUIVO_VERSAO = "VERSAO"
+
+
+def mensagem_do_versao(versao: str) -> str:
+    """O `apagar` reconhece por ela o commit que o `criar` fez."""
+    return f"Atualiza VERSAO para {versao}"
+
 
 def criar(deps: Deps, versao: str) -> AtualizarResult:
     """Monta uma versao do zero. Branch nova e nao publicada
@@ -36,7 +43,7 @@ def criar(deps: Deps, versao: str) -> AtualizarResult:
     branch = versionamento.branch(versao)
     deps.git.worktree_add(branch, base.commit)
     deps.git.write_file(
-        branch, "VERSAO", f"{versao}\n".encode(), f"Atualiza VERSAO para {versao}"
+        branch, ARQUIVO_VERSAO, f"{versao}\n".encode(), mensagem_do_versao(versao)
     )
 
     # A versao entra no estado aqui; o verificar dentro do atualizar preenche

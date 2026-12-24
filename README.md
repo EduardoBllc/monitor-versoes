@@ -415,6 +415,7 @@ monitor-versoes criar     13.35.0 --repo meu-repo             # cria a branch e 
 monitor-versoes atualizar 13.35.0 --repo meu-repo             # aplica os commits faltantes
 monitor-versoes atualizar 13.35.0 --repo meu-repo --continue  # após resolver conflito
 monitor-versoes atualizar 13.35.0 --repo meu-repo --abort
+monitor-versoes apagar    13.35.0 --repo meu-repo             # apaga do origin, do clone e do estado (ver Apagar uma versão)
 monitor-versoes reconstruir-estado 13.35.0 --repo meu-repo    # regenera o estado a partir do git
 monitor-versoes orfaos    13.35.0 --repo meu-repo             # commits sem referência de tarefa e o julgamento
 monitor-versoes julgar-orfao 13.35.0 <hash> --repo meu-repo --chamado 123 --motivo "..."  # ou --nenhum
@@ -429,6 +430,18 @@ monitor-versoes inscricao adicionar 13.35.0 --repo meu-repo   # atualizar period
 Todos os comandos de versão aceitam `--repo` (o nome de uma seção `[repos.<nome>]`),
 `--debug`, `--sem-progresso`, `--task-source` e `--lista`. `monitor-versoes <comando> -h` lista
 o resto.
+
+### Apagar uma versão
+
+Para desfazer uma versão criada por engano ou da base errada: `apagar` na CLI, a tecla `x` na TUI
+ou **Apagar versão** na página da versão, na web. Saem a branch no `origin` e no clone, a worktree
+(com o cherry-pick aberto, se houver), o que o motor guarda dela e a inscrição. Depois disso, o
+mesmo número pode ser criado do zero.
+
+A confirmação mostra o que se perde, inclusive os commits que só existem nesta versão. Se a branch
+está no `origin` ou tem commit próprio, é preciso digitar o número. Versão liberada não se apaga.
+Se a operação parar no meio, repita: ela continua de onde parou. O porquê em
+[decisão 050](docs/decisoes/050-apagar-versao.md).
 
 ### Interface web
 

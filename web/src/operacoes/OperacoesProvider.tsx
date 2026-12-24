@@ -12,6 +12,7 @@ import {
 import { ErroApi, Metodo, api, consultaIndiceChamados } from "../api/cliente";
 import { EstadoExecucao, Operacao, TipoErro } from "../api/enums";
 import { acompanhar, type Execucao } from "../api/eventos";
+import type { TipsDaBranch } from "../api/tipos";
 import {
   FaseAtualizacao,
   INICIAL,
@@ -23,7 +24,7 @@ import {
   type EventoSimples,
 } from "../atualizacao";
 import { notificarErro, notificarOk } from "../componentes/notificar";
-import { notificarPendencia } from "../componentes/notificarPendencia";
+import { esquecerPendencia, notificarPendencia } from "../componentes/notificarPendencia";
 import {
   SEM_EXECUCOES,
   TipoEfeito,
@@ -35,9 +36,15 @@ import {
   type EstadoExecucoes,
   type Resultado,
 } from "../execucoes";
+import { consultaInscricoes } from "../inscricoes";
 import { ir } from "../navegacao";
 import { Pagina, alvoDa, lerRota } from "../rotas";
-import { chaveChamados, invalidarFetch, invalidarGravadas } from "../versoes";
+import {
+  chaveChamados,
+  esquecerVersao,
+  invalidarFetch,
+  invalidarGravadas,
+} from "../versoes";
 import { chaveVersao, prefixoRepo } from "./chave";
 
 export interface Operacoes {
@@ -50,6 +57,7 @@ export interface Operacoes {
   cancelarLote(repo: string, versao: string): void;
   abortar(repo: string, versao: string): void;
   criar(repo: string, numero: string): void;
+  apagar(repo: string, versao: string, tips: TipsDaBranch): void;
   fecharResultadoAtualizacao(repo: string, versao: string): void;
   resultado: Resultado | null;
   fecharResultado(): void;
@@ -116,15 +124,20 @@ export function OperacoesProvider({
           fim.estado !== EstadoExecucao.FALHOU
         )
           notificarOk("Atualização abortada");
+        const apagou =
+          fim.operacao === Operacao.APAGAR &&
+          fim.estado !== EstadoExecucao.FALHOU;
         if (
           fim.operacao !== Operacao.VERIFICAR &&
-          fim.operacao !== Operacao.CRIAR
+          fim.operacao !== Operacao.CRIAR &&
+          !apagou
         )
           void cliente.invalidateQueries({
             queryKey: chaveChamados(fim.repo, fim.versao),
           });
+        if (apagou) esquecerPendencia(chaveVersao(fim.repo, fim.versao));
         if (fim.estado !== EstadoExecucao.FALHOU) {
-          invalidarGravadas(cliente, fim.repo, fim.versao);
+          if (!apagou) invalidarGravadas(cliente, fim.repo, fim.versao);
           // Só a criação muda quais versões existem.
           if (fim.operacao === Operacao.CRIAR) invalidarFetch(cliente, fim.repo);
           void cliente.invalidateQueries({ queryKey: consultaIndiceChamados.queryKey });
@@ -138,6 +151,9 @@ export function OperacoesProvider({
         else if (efeito?.tipo === TipoEfeito.NAVEGAR) {
           notificarOk(`Versão ${efeito.versao} criada`);
           irParaVersao(efeito.repo, efeito.versao);
+        } else if (efeito?.tipo === TipoEfeito.SAIR) {
+          notificarOk(efeito.mensagem);
+          ir({ pagina: Pagina.REPO, repo: efeito.repo });
         } else if (efeito?.tipo === TipoEfeito.AVISAR) {
           const destino = efeito.destino;
           if (destino)
@@ -147,6 +163,11 @@ export function OperacoesProvider({
               () => irParaVersao(destino.repo, destino.versao),
             );
           else notificarOk(efeito.mensagem);
+        }
+        // Depois de sair da página dela: ainda montada, ela releria o que saiu do cache.
+        if (apagou) {
+          esquecerVersao(cliente, fim.repo, fim.versao);
+          void cliente.invalidateQueries({ queryKey: consultaInscricoes.queryKey });
         }
       } catch (erro) {
         notificarErro(erro);
@@ -294,6 +315,8 @@ export function OperacoesProvider({
       },
       criar: (repo, numero) =>
         void disparar(repo, numero, `${urlRepo(repo)}/versoes`, { numero }),
+      apagar: (repo, versao, tips) =>
+        void disparar(repo, versao, `${urlVersao(repo, versao)}/apagar`, tips),
       fecharResultadoAtualizacao: (repo, versao) =>
         evento(repo, versao, TipoEventoAtualizacao.FECHOU),
       resultado,
