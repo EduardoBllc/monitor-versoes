@@ -28,13 +28,13 @@ próprio processo.
   `flock`, o mecanismo é `msvcrt.locking` num byte longe do pid, com as mesmas garantias: lá o
   lock é obrigatório, e o byte travado não poderia ser lido por quem encontra o repo ocupado.
 - **Cobre o que toca a worktree, o checkpoint ou o GC, pela operação inteira.** São `criar`,
-  `atualizar` (inclusive continuar e abortar), a prévia, o `verificar` sem `--auditar`, o `apagar`
-  confirmado ([050](050-apagar-versao.md)) e a execução de uma inscrição. Ficam de fora
-  `consulta`, `verificar --auditar`, `reconstruir-estado` e a listagem de versões: no máximo fazem
-  `fetch`, que o git já serializa nos refs, e uma colisão faz um deles falhar sem estado
-  corrompido. A listagem com fetch também grava `liberada_em` nas versões que achou liberadas;
-  isso dispensa o lock porque a escrita é idempotente e o congelamento é imposto pelo banco
-  ([011](011-congelamento-no-banco.md)).
+  `atualizar` (inclusive continuar e abortar), a prévia dele, o `verificar` sem `--auditar`, o
+  `apagar` confirmado ([050](050-apagar-versao.md)) e a execução de uma inscrição. Ficam de fora
+  `consulta`, `verificar --auditar`, `reconstruir-estado`, a prévia do `apagar` e a listagem de
+  versões: no máximo fazem `fetch`, que o git já serializa nos refs, e uma colisão faz um deles
+  falhar sem estado corrompido. A listagem com fetch também grava `liberada_em` nas versões que
+  achou liberadas; isso dispensa o lock porque a escrita é idempotente e o congelamento é imposto
+  pelo banco ([011](011-congelamento-no-banco.md)).
 - **O segundo não espera.** Esperar deixaria um front-end parado sem dizer por quê, e uma
   inscrição empilhada atrás de um conflito à espera do operador. CLI, TUI e daemon recusam na
   hora com `RepoOcupado`, um erro do operador com o pid de quem segura; o daemon responde
