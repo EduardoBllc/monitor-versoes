@@ -39,6 +39,7 @@ from motor.diagnostico import Estado, PecaTestavel
 from motor.domain.conflito import PropostaDeBloco
 from motor.domain.inscricao import UltimaExecucao
 from motor.domain.types import JulgamentoOrfao, VersionStatus
+from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import AtualizarResult
 from motor.engine.conflito import ConflitoAberto, ConteudoDoConflito
 from motor.engine.consultar import ChamadoConsultado
@@ -107,6 +108,12 @@ class PedidoVerificacao:
 @dataclass(frozen=True)
 class PedidoContinuar:
     allow_empty: bool
+
+
+@dataclass(frozen=True)
+class PedidoApagar:
+    # o da prévia que o operador confirmou
+    tip_remoto: str
 
 
 @dataclass(frozen=True)
@@ -457,6 +464,20 @@ def _rotas_operacoes(app: FastAPI, ctx: _Contexto) -> None:
             versao,
             Operacao.ABORTAR,
             lambda r, o: _exigir(r.abortar_repo)(o, versao),
+        )
+
+    @app.get(f"{base}/apagar")
+    def previa_apagar(repo: str, versao: str) -> PreviaApagar:
+        # Leitura não trava (decisão 032); quem confere de novo é o POST.
+        return _exigir(ctx.leitura().previa_apagar)(ctx.achar(repo), versao)
+
+    @app.post(f"{base}/apagar", status_code=aceito)
+    def apagar(repo: str, versao: str, corpo: PedidoApagar) -> Execucao:
+        return ctx.disparar(
+            repo,
+            versao,
+            Operacao.APAGAR,
+            lambda r, o: _exigir(r.apagar_repo)(o, versao, corpo.tip_remoto),
         )
 
 

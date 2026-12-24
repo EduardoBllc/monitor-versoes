@@ -128,11 +128,12 @@ def _pendentes(execucoes: Execucoes) -> list[tuple[str, AtualizarStatus]]:
     ]
 
 
-def test_bloqueio_sobrevive_a_continuar_que_falha_e_a_verificar() -> None:
+def test_bloqueio_sobrevive_a_verificar_e_a_operacao_que_falha() -> None:
     execucoes = Execucoes()
     _concluir(execucoes, Operacao.ATUALIZAR, AtualizarStatus.BLOCKED)
     _concluir(execucoes, Operacao.CONTINUAR)
     _concluir(execucoes, Operacao.VERIFICAR, AtualizarStatus.DONE)
+    _concluir(execucoes, Operacao.APAGAR)
     _concluir(execucoes, Operacao.ATUALIZAR, AtualizarStatus.DONE, versao="2.0.0")
     assert _pendentes(execucoes) == [("1.0.0", AtualizarStatus.BLOCKED)]
 
@@ -156,9 +157,10 @@ def test_abortar_que_falha_limpa_o_bloqueio_resolvido_fora_da_web() -> None:
     [
         (Operacao.CONTINUAR, AtualizarResult(AtualizarStatus.DONE)),
         (Operacao.ABORTAR, None),
+        (Operacao.APAGAR, None),
     ],
 )
-def test_continuar_concluido_ou_abortar_limpa_o_bloqueio(
+def test_continuar_concluido_abortar_ou_apagar_limpa_o_bloqueio(
     operacao: Operacao, resultado: AtualizarResult | None
 ) -> None:
     execucoes = Execucoes()

@@ -15,6 +15,7 @@ from motor.adapters.git.subprocess import new_git_subprocess
 from motor.config import carregar_config_repo, repos_configurados
 from motor.domain.conflito import PropostaDeBloco
 from motor.domain.types import JulgamentoOrfao, Verificacao, VersionStatus
+from motor.engine.apagar import PreviaApagar, apagar, previa_apagar
 from motor.engine.atualizar import (
     AtualizarResult,
     atualizar,
@@ -43,6 +44,7 @@ from motor.engine.sem_entrega import (
 )
 from motor.engine.verificar import verificar
 from motor.errors import ErroDeEntrada, MotorError, NaoEncontrado
+from motor.inscricoes import caminho_arquivo, esquecer
 from motor.montagem import (
     abrir_estado,
     abrir_sessao,
@@ -137,6 +139,9 @@ UpdateRunner = Callable[[RepoOption, str], AtualizarResult]
 PreviewRunner = Callable[[RepoOption, str], VersionStatus]
 AbortRunner = Callable[[RepoOption, str], None]
 CriarRunner = Callable[[RepoOption, str], AtualizarResult]
+PreviaApagarRunner = Callable[[RepoOption, str], PreviaApagar]
+# (repo, versao, tip_remoto da previa confirmada)
+ApagarRunner = Callable[[RepoOption, str, str], None]
 VersionamentoLoader = Callable[[RepoOption], Versionamento]
 LerConflitoRunner = Callable[[RepoOption, str], ConflitoAberto]
 LerArquivoConflitoRunner = Callable[[RepoOption, str, str], ConteudoDoConflito]
@@ -201,6 +206,8 @@ class Runners:
     verificacao_gravada: VerificacaoGravadaRunner | None = None
     indice_chamados: IndiceChamadosRunner | None = None
     versoes_locais: VersoesLocaisRunner | None = None
+    previa_apagar: PreviaApagarRunner | None = None
+    apagar_repo: ApagarRunner | None = None
 
 
 def descobrir_repos(
@@ -576,6 +583,47 @@ def criar_repo(
         return criar(_deps_do_repo(repo, sessao, progresso), versao)
 
 
+def apagar_versao(deps: Deps, versao: str, tip_remoto: str) -> None:
+    """O `apagar` do engine mais a inscricao, que mora fora do estado (028)."""
+    apagar(deps, versao, tip_remoto)
+    esquecer(caminho_arquivo(), deps.repo, versao)
+
+
+def resumo_da_previa(p: PreviaApagar) -> list[str]:
+    """O que a confirmação mostra na CLI e na TUI, uma linha por item."""
+    linhas = [f"Branch no origin: {'sim, publicada' if p.tip_remoto else 'não'}"]
+    if p.pick_aberto:
+        linhas.append("Cherry-pick aberto: será descartado")
+    elif p.alteracoes_pendentes:
+        linhas.append("Alterações não commitadas: serão descartadas")
+    if not p.proprios:
+        return [*linhas, "Só existem nesta versão: nenhum commit"]
+    quantos = "1 commit" if len(p.proprios) == 1 else f"{len(p.proprios)} commits"
+    return [
+        *linhas,
+        f"Só existem nesta versão: {quantos}",
+        *(f"  {c.hash_origem[:8]} {c.msg.partition('\n')[0]}" for c in p.proprios),
+    ]
+
+
+def previa_apagar_repo(
+    repo: RepoOption, versao: str, *, progresso: RelatorProgresso = silencioso
+) -> PreviaApagar:
+    with abrir_sessao() as sessao:
+        return previa_apagar(_deps_do_repo(repo, sessao, progresso), versao)
+
+
+def apagar_repo(
+    repo: RepoOption,
+    versao: str,
+    tip_remoto: str,
+    *,
+    progresso: RelatorProgresso = silencioso,
+) -> None:
+    with abrir_sessao() as sessao:
+        apagar_versao(_deps_do_repo(repo, sessao, progresso), versao, tip_remoto)
+
+
 def consultar_repo(
     repo: RepoOption, versao: str, *, progresso: RelatorProgresso = silencioso
 ) -> list[ChamadoConsultado]:
@@ -696,4 +744,6 @@ def runners_com_progresso(relatar: RelatorProgresso) -> Runners:
         verificacao_gravada=verificacao_gravada_repo,
         indice_chamados=indice_chamados_repo,
         versoes_locais=partial(versoes_locais_repo, progresso=relatar),
+        previa_apagar=partial(previa_apagar_repo, progresso=relatar),
+        apagar_repo=partial(apagar_repo, progresso=relatar),
     )

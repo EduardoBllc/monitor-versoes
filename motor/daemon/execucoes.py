@@ -26,6 +26,7 @@ class Operacao(StrEnum):
     CONTINUAR = "continuar"
     ABORTAR = "abortar"
     CRIAR = "criar"
+    APAGAR = "apagar"
 
 
 class EstadoExecucao(StrEnum):
@@ -141,7 +142,7 @@ class Execucoes:
         chave = (execucao.repo, execucao.versao)
         resultado = execucao.resultado
         with self._lock:
-            if execucao.operacao is Operacao.ABORTAR:
+            if execucao.operacao in {Operacao.ABORTAR, Operacao.APAGAR}:
                 self._pendentes.pop(chave, None)
             elif execucao.operacao in _APLICACOES and isinstance(
                 resultado, AtualizarResult
