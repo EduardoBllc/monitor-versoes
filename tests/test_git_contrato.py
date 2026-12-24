@@ -19,8 +19,8 @@ import pytest
 from motor.adapters.git.fake import FakeGit
 from motor.adapters.git.subprocess import new_git_subprocess
 from motor.domain.conflito import Estagios
-from motor.domain.types import SituacaoDaBranch
-from motor.errors import MotorError
+from motor.domain.types import SituacaoDaBranch, TipsDaBranch
+from motor.errors import MotorError, NaoEncontrado
 from motor.ports import CherryPickOutcome, GitRepo
 
 ARQUIVO = "arquivo.txt"
@@ -434,10 +434,22 @@ def test_commits_proprios_sao_os_que_somem_com_a_branch(semente):
     so_no_origin = semente.commit(origem_sumida, "outra maquina", arvore, CEDO)
     semente.ref_remota(V1, so_no_origin)
 
-    proprios = semente.git.commits_proprios(f"origin/{PRINCIPAL}", V1)
+    arvore |= {"h": "1\n"}
+    # A ref de rastreamento ainda não tem este.
+    recem_empurrado = semente.commit(so_no_origin, "agora", arvore, CEDO)
 
-    assert {c.hash_origem for c in proprios} == {proprio, origem_sumida, so_no_origin}
-    assert semente.git.commits_proprios(f"origin/{PRINCIPAL}", "99.0.0") == []
+    principal = f"origin/{PRINCIPAL}"
+    proprios = semente.git.commits_proprios(principal, V1, recem_empurrado)
+
+    assert {c.hash_origem for c in proprios} == {
+        proprio,
+        origem_sumida,
+        so_no_origin,
+        recem_empurrado,
+    }
+    assert semente.git.commits_proprios(principal, "99.0.0", "") == []
+    with pytest.raises(NaoEncontrado):
+        semente.git.commits_proprios(principal, V1, HASH_AUSENTE)
 
 
 def test_apagar_branch_local_leva_a_worktree_com_pick_aberto(semente):
@@ -473,15 +485,19 @@ def test_situacao_da_branch_antes_e_depois_de_publicar_e_apagar(semente):
     assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch()
     semente.branch(V4, raiz)
     semente.git.use_worktree(V4)
-    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(tip_local=raiz)
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
+        tips=TipsDaBranch(raiz)
+    )
 
     semente.git.push_branch("origin", V4)
     assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
-        tip_local=raiz, tip_remoto=raiz
+        tips=TipsDaBranch(raiz, raiz)
     )
 
     semente.git.apagar_branch_remota("origin", V4, raiz)
-    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(tip_local=raiz)
+    assert semente.git.situacao_da_branch(V4) == SituacaoDaBranch(
+        tips=TipsDaBranch(raiz)
+    )
 
 
 def test_apagar_branch_remota_que_andou_e_recusado(semente):
@@ -494,7 +510,7 @@ def test_apagar_branch_remota_que_andou_e_recusado(semente):
     with pytest.raises(MotorError):
         semente.git.apagar_branch_remota("origin", V4, HASH_AUSENTE)
 
-    assert semente.git.situacao_da_branch(V4).tip_remoto == raiz
+    assert semente.git.situacao_da_branch(V4).tips.remoto == raiz
 
 
 def test_situacao_da_branch_mostra_o_pick_aberto(semente):

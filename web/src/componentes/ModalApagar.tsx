@@ -14,7 +14,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Metodo, api } from "../api/cliente";
-import type { PreviaApagar } from "../api/tipos";
+import type { PreviaApagar, TipsDaBranch } from "../api/tipos";
 import { TRAVA_MOTOR } from "../atualizacaoMotor";
 import { plural } from "../plural";
 
@@ -25,7 +25,7 @@ interface Props {
   repo: string;
   versao: string;
   travaMotor: boolean;
-  aoConfirmar: (tipRemoto: string) => void;
+  aoConfirmar: (tips: TipsDaBranch) => void;
   aoFechar: () => void;
 }
 
@@ -65,7 +65,7 @@ function Conteudo({ repo, versao, travaMotor, aoConfirmar, aoFechar }: Props) {
   const barrado = travaMotor || (p.exige_numero && digitado.trim() !== versao);
   const confirmar = (e: FormEvent) => {
     e.preventDefault();
-    if (!barrado) aoConfirmar(p.tip_remoto);
+    if (!barrado) aoConfirmar(p.tips);
   };
   return (
     <form onSubmit={confirmar}>
@@ -78,7 +78,7 @@ function Conteudo({ repo, versao, travaMotor, aoConfirmar, aoFechar }: Props) {
           <Table.Tbody>
             <Table.Tr>
               <Table.Th>Branch no origin</Table.Th>
-              <Table.Td>{p.tip_remoto ? "sim, publicada" : "não"}</Table.Td>
+              <Table.Td>{p.tips.remoto ? "sim, publicada" : "não"}</Table.Td>
             </Table.Tr>
             {p.pick_aberto ? (
               <Table.Tr>

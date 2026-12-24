@@ -12,6 +12,7 @@ import {
 import { ErroApi, Metodo, api, consultaIndiceChamados } from "../api/cliente";
 import { EstadoExecucao, Operacao, TipoErro } from "../api/enums";
 import { acompanhar, type Execucao } from "../api/eventos";
+import type { TipsDaBranch } from "../api/tipos";
 import {
   FaseAtualizacao,
   INICIAL,
@@ -56,7 +57,7 @@ export interface Operacoes {
   cancelarLote(repo: string, versao: string): void;
   abortar(repo: string, versao: string): void;
   criar(repo: string, numero: string): void;
-  apagar(repo: string, versao: string, tipRemoto: string): void;
+  apagar(repo: string, versao: string, tips: TipsDaBranch): void;
   fecharResultadoAtualizacao(repo: string, versao: string): void;
   resultado: Resultado | null;
   fecharResultado(): void;
@@ -314,10 +315,8 @@ export function OperacoesProvider({
       },
       criar: (repo, numero) =>
         void disparar(repo, numero, `${urlRepo(repo)}/versoes`, { numero }),
-      apagar: (repo, versao, tipRemoto) =>
-        void disparar(repo, versao, `${urlVersao(repo, versao)}/apagar`, {
-          tip_remoto: tipRemoto,
-        }),
+      apagar: (repo, versao, tips) =>
+        void disparar(repo, versao, `${urlVersao(repo, versao)}/apagar`, tips),
       fecharResultadoAtualizacao: (repo, versao) =>
         evento(repo, versao, TipoEventoAtualizacao.FECHOU),
       resultado,

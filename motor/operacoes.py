@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 from motor.adapters.git.subprocess import new_git_subprocess
 from motor.config import carregar_config_repo, repos_configurados
 from motor.domain.conflito import PropostaDeBloco
-from motor.domain.types import JulgamentoOrfao, Verificacao, VersionStatus
+from motor.domain.types import (
+    JulgamentoOrfao,
+    TipsDaBranch,
+    Verificacao,
+    VersionStatus,
+)
 from motor.engine.apagar import PreviaApagar, apagar, previa_apagar
 from motor.engine.atualizar import (
     AtualizarResult,
@@ -140,8 +145,8 @@ PreviewRunner = Callable[[RepoOption, str], VersionStatus]
 AbortRunner = Callable[[RepoOption, str], None]
 CriarRunner = Callable[[RepoOption, str], AtualizarResult]
 PreviaApagarRunner = Callable[[RepoOption, str], PreviaApagar]
-# (repo, versao, tip_remoto da previa confirmada)
-ApagarRunner = Callable[[RepoOption, str, str], None]
+# (repo, versao, tips da previa confirmada)
+ApagarRunner = Callable[[RepoOption, str, TipsDaBranch], None]
 VersionamentoLoader = Callable[[RepoOption], Versionamento]
 LerConflitoRunner = Callable[[RepoOption, str], ConflitoAberto]
 LerArquivoConflitoRunner = Callable[[RepoOption, str, str], ConteudoDoConflito]
@@ -583,15 +588,15 @@ def criar_repo(
         return criar(_deps_do_repo(repo, sessao, progresso), versao)
 
 
-def apagar_versao(deps: Deps, versao: str, tip_remoto: str) -> None:
+def apagar_versao(deps: Deps, versao: str, tips: TipsDaBranch) -> None:
     """O `apagar` do engine mais a inscricao, que mora fora do estado (028)."""
-    apagar(deps, versao, tip_remoto)
+    apagar(deps, versao, tips)
     esquecer(caminho_arquivo(), deps.repo, versao)
 
 
 def resumo_da_previa(p: PreviaApagar) -> list[str]:
     """O que a confirmação mostra na CLI e na TUI, uma linha por item."""
-    linhas = [f"Branch no origin: {'sim, publicada' if p.tip_remoto else 'não'}"]
+    linhas = [f"Branch no origin: {'sim, publicada' if p.tips.remoto else 'não'}"]
     if p.pick_aberto:
         linhas.append("Cherry-pick aberto: será descartado")
     elif p.alteracoes_pendentes:
@@ -616,12 +621,12 @@ def previa_apagar_repo(
 def apagar_repo(
     repo: RepoOption,
     versao: str,
-    tip_remoto: str,
+    tips: TipsDaBranch,
     *,
     progresso: RelatorProgresso = silencioso,
 ) -> None:
     with abrir_sessao() as sessao:
-        apagar_versao(_deps_do_repo(repo, sessao, progresso), versao, tip_remoto)
+        apagar_versao(_deps_do_repo(repo, sessao, progresso), versao, tips)
 
 
 def consultar_repo(

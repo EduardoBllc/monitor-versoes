@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 
 from motor.domain.commits import origens_de_pick
 from motor.domain.conflito import Estagios
-from motor.domain.types import CommitRef, SituacaoDaBranch
+from motor.domain.types import CommitRef, SituacaoDaBranch, TipsDaBranch
 from motor.domain.worktrees import worktrees_a_remover
 from motor.errors import MotorError, NaoEncontrado, RecusaDeInvariante
 from motor.ports import CherryPickOutcome, MergePrediction
@@ -460,8 +460,10 @@ class FakeGit:
 
     def situacao_da_branch(self, branch: str, /) -> SituacaoDaBranch:
         return SituacaoDaBranch(
-            tip_local=self.branches.get(branch, ""),
-            tip_remoto=self.origin_tips.get(branch, ""),
+            tips=TipsDaBranch(
+                local=self.branches.get(branch, ""),
+                remoto=self.origin_tips.get(branch, ""),
+            ),
             pick_aberto=self._pick_aberto_em(branch),
             alteracoes_pendentes=branch in self.alteracoes_pendentes,
             presa_em=self.presas.get(branch, ""),
@@ -480,9 +482,15 @@ class FakeGit:
                 h = self.commits[h].parent
         return vistos
 
-    def commits_proprios(self, principal: str, branch: str, /) -> list[CommitRef]:
+    def commits_proprios(
+        self, principal: str, branch: str, tip_remoto: str, /
+    ) -> list[CommitRef]:
         refs = [self.branches, self.remote_refs]
         tips = [r[branch] for r in refs if branch in r]
+        if tip_remoto:
+            if tip_remoto not in self.commits:
+                raise NaoEncontrado(f"commit {tip_remoto} nao esta no clone")
+            tips.append(tip_remoto)
         outros = [h for r in refs for nome, h in r.items() if nome != branch]
         alheios = self._ancestrais([*outros, *self.tag_commits.values()])
         da_principal = self._ancestrais([self.resolve_ref(principal)])

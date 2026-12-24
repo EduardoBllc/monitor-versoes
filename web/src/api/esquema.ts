@@ -908,11 +908,6 @@ export interface components {
          * @enum {string}
          */
         PecaTestavel: "prs" | "tarefas" | "repo";
-        /** PedidoApagar */
-        PedidoApagar: {
-            /** Tip Remoto */
-            tip_remoto: string;
-        };
         /** PedidoAvaliacao */
         PedidoAvaliacao: {
             /** Numero */
@@ -1008,11 +1003,7 @@ export interface components {
          * @description O que se perde ao apagar, para a confirmacao.
          */
         PreviaApagar: {
-            /**
-             * Tip Remoto
-             * @default
-             */
-            tip_remoto: string;
+            tips: components["schemas"]["TipsDaBranch"];
             /**
              * Pick Aberto
              * @default false
@@ -1159,6 +1150,25 @@ export interface components {
          * @enum {string}
          */
         TipoOrigem: "git" | "índice" | "embutido" | "local";
+        /**
+         * TipsDaBranch
+         * @description Para onde a branch aponta em cada lado; "" = não existe nele.
+         *
+         *     `remoto` é o do remoto agora, não o da ref de rastreamento, que sobrevive à
+         *     branch apagada por outra máquina.
+         */
+        TipsDaBranch: {
+            /**
+             * Local
+             * @default
+             */
+            local: string;
+            /**
+             * Remoto
+             * @default
+             */
+            remoto: string;
+        };
         /** UltimaExecucao */
         UltimaExecucao: {
             /**
@@ -1964,7 +1974,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PedidoApagar"];
+                "application/json": components["schemas"]["TipsDaBranch"];
             };
         };
         responses: {

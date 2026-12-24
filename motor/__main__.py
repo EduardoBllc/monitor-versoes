@@ -840,7 +840,7 @@ def _apagar(args: argparse.Namespace, deps: Deps) -> None:
     if not confirmou:
         raise ErroDeEntrada("nao confirmado - nada foi apagado")
     with _travar(args.repo):
-        apagar_versao(deps, args.versao, previa.tip_remoto)
+        apagar_versao(deps, args.versao, previa.tips)
     _limpar_progresso(deps.progresso)
     print(f"versao {args.versao} apagada")
 

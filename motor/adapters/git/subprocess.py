@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 from motor import console
 from motor.domain.commits import origens_de_pick
 from motor.domain.conflito import Estagios
-from motor.domain.types import CommitRef, SituacaoDaBranch
+from motor.domain.types import CommitRef, SituacaoDaBranch, TipsDaBranch
 from motor.domain.worktrees import worktrees_a_remover
 from motor.errors import (
     BackendIndisponivel,
@@ -1154,8 +1154,7 @@ class GitSubprocess:
         dir_ = self._worktree_dir(branch)
         nossa = os.path.realpath(dir_)
         return SituacaoDaBranch(
-            tip_local=self._tip(ref),
-            tip_remoto=tips_remotos.get(ref, ""),
+            tips=TipsDaBranch(local=self._tip(ref), remoto=tips_remotos.get(ref, "")),
             pick_aberto=self._pendencia_pick(dir_)[1],
             # -uno, como no `_descartavel`: cruft nao rastreado nao e trabalho.
             alteracoes_pendentes=os.path.isdir(dir_)
@@ -1185,12 +1184,21 @@ class GitSubprocess:
                 registradas[caminho] = valor
         return registradas
 
-    def commits_proprios(self, principal: str, branch: str, /) -> list[CommitRef]:
+    def commits_proprios(
+        self, principal: str, branch: str, tip_remoto: str, /
+    ) -> list[CommitRef]:
         tips = [
             tip
             for ref in (f"refs/heads/{branch}", f"refs/remotes/origin/{branch}")
             if (tip := self._tip(ref))
         ]
+        if tip_remoto:
+            if not self._tip(f"{tip_remoto}^{{commit}}"):
+                raise NaoEncontrado(
+                    f"o commit {tip_remoto[:8]} de {branch} esta no origin e nao "
+                    "neste clone - tente de novo"
+                )
+            tips.append(tip_remoto)
         if not tips:
             return []
         so_dela = _parse_log(

@@ -13,7 +13,12 @@ from textual.widgets import Button, Checkbox, Input, OptionList, Select, Static
 
 import motor.novidades as modulo_novidades
 import motor.tui as tui
-from motor.domain.types import CommitRef, JulgamentoOrfao, VersionStatus
+from motor.domain.types import (
+    CommitRef,
+    JulgamentoOrfao,
+    TipsDaBranch,
+    VersionStatus,
+)
 from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import AtualizarResult, AtualizarStatus
 from motor.engine.consultar import ChamadoConsultado
@@ -2814,7 +2819,7 @@ def test_app_avisa_versao_nova_ao_abrir(monkeypatch):
 # -- apagar versão ------------------------------------------------------------
 
 _PUBLICADA = PreviaApagar(
-    tip_remoto="cafe1234",
+    tips=TipsDaBranch(local="cafe1234", remoto="cafe1234"),
     pick_aberto=True,
     proprios=[CommitRef(hash_origem="fbc3c915ab", msg="pipeline [skip ci]\ncorpo")],
     exige_numero=True,
@@ -2822,7 +2827,9 @@ _PUBLICADA = PreviaApagar(
 
 
 def _app_apagar(
-    previa: PreviaApagar, apagadas: list[tuple[str, str, str]], liberada: bool = False
+    previa: PreviaApagar,
+    apagadas: list[tuple[str, str, TipsDaBranch]],
+    liberada: bool = False,
 ) -> MotorTUI:
     versao = VersionOption(numero="14.0.0", liberada=liberada)
 
@@ -2832,8 +2839,8 @@ def _app_apagar(
             carregar_versoes=lambda opcao: [] if apagadas else [versao],
             executar=_nunca_executa,
             previa_apagar=lambda opcao, numero: previa,
-            apagar_repo=lambda opcao, numero, tip: apagadas.append(
-                (opcao.nome, numero, tip)
+            apagar_repo=lambda opcao, numero, tips: apagadas.append(
+                (opcao.nome, numero, tips)
             ),
         )
     )
@@ -2854,7 +2861,7 @@ async def _abrir_apagar(app, pilot) -> None:
 
 
 def test_app_apagar_publicada_so_apaga_com_o_numero_digitado():
-    apagadas: list[tuple[str, str, str]] = []
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
 
     async def executar_fluxo() -> None:
         app = _app_apagar(_PUBLICADA, apagadas)
@@ -2876,7 +2883,7 @@ def test_app_apagar_publicada_so_apaga_com_o_numero_digitado():
             await pilot.pause()
             await _clicar_e_esperar(app, pilot, "#apagar-sim")
 
-            assert apagadas == [(_REPO_PREVIA.nome, "14.0.0", "cafe1234")]
+            assert apagadas == [(_REPO_PREVIA.nome, "14.0.0", _PUBLICADA.tips)]
             # A lista recarregou sem ela e nada ficou selecionado.
             assert app.query_one("#versao", Select).selection is None
 
@@ -2885,10 +2892,10 @@ def test_app_apagar_publicada_so_apaga_com_o_numero_digitado():
 
 @pytest.mark.parametrize("confirma", [True, False])
 def test_app_apagar_so_local_pede_so_um_sim(confirma):
-    apagadas: list[tuple[str, str, str]] = []
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
 
     async def executar_fluxo() -> None:
-        app = _app_apagar(PreviaApagar(), apagadas)
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), apagadas)
         async with app.run_test(size=(120, 36)) as pilot:
             await app.workers.wait_for_complete()
             await _abrir_apagar(app, pilot)
@@ -2902,7 +2909,7 @@ def test_app_apagar_so_local_pede_so_um_sim(confirma):
 
 def test_app_nao_oferece_apagar_versao_liberada():
     async def executar_fluxo() -> None:
-        app = _app_apagar(PreviaApagar(), [], liberada=True)
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), [], liberada=True)
         async with app.run_test(size=(120, 36)) as pilot:
             await app.workers.wait_for_complete()
             await _abrir_apagar(app, pilot)
@@ -2912,10 +2919,10 @@ def test_app_nao_oferece_apagar_versao_liberada():
 
 
 def test_app_apagar_com_repo_ocupado_e_recusado():
-    apagadas: list[tuple[str, str, str]] = []
+    apagadas: list[tuple[str, str, TipsDaBranch]] = []
 
     async def executar_fluxo() -> None:
-        app = _app_apagar(PreviaApagar(), apagadas)
+        app = _app_apagar(PreviaApagar(TipsDaBranch()), apagadas)
         async with app.run_test(size=(120, 36)) as pilot:
             await app.workers.wait_for_complete()
             await _abrir_apagar(app, pilot)

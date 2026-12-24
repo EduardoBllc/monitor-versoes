@@ -35,7 +35,7 @@ from textual.widgets.option_list import Option
 from motor.config import SECAO_REPOS
 from motor.config_edicao import ler_para_edicao
 from motor.domain.commits import agrupar_por_chamado
-from motor.domain.types import CommitRef, VersionStatus
+from motor.domain.types import CommitRef, TipsDaBranch, VersionStatus
 from motor.engine.apagar import PreviaApagar
 from motor.engine.atualizar import (
     AtualizarResult,
@@ -1406,26 +1406,26 @@ class MotorTUI(App[None]):
     ) -> None:
         self.push_screen(
             ApagarModal(previa, repo.nome, numero),
-            partial(self._apagar_confirmado, repo, numero, previa.tip_remoto),
+            partial(self._apagar_confirmado, repo, numero, previa.tips),
         )
 
     def _apagar_confirmado(
-        self, repo: RepoOption, numero: str, tip_remoto: str, confirmado: bool | None
+        self, repo: RepoOption, numero: str, tips: TipsDaBranch, confirmado: bool | None
     ) -> None:
         if not confirmado or self._apagar is None:
             return
         if not self._ocupar_lista():
             self._ocupar_resultado()
         self._bloquear(True)
-        self.apagar_worker(self._apagar, repo, numero, tip_remoto)
+        self.apagar_worker(self._apagar, repo, numero, tips)
 
     @work(thread=True, exclusive=True, group="executar")
     def apagar_worker(
-        self, executar: ApagarRunner, repo: RepoOption, numero: str, tip_remoto: str
+        self, executar: ApagarRunner, repo: RepoOption, numero: str, tips: TipsDaBranch
     ) -> None:
         try:
             with _travado(repo):
-                executar(repo, numero, tip_remoto)
+                executar(repo, numero, tips)
         except Exception as erro:
             self.call_from_thread(self._falha, erro, True)
             self.call_from_thread(self._bloquear, False)

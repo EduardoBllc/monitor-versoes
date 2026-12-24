@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from motor.domain.types import CommitRef, SituacaoDaBranch
+from motor.domain.types import CommitRef, SituacaoDaBranch, TipsDaBranch
 from motor.engine.atualizar import versao_liberada
 from motor.engine.criar import ARQUIVO_VERSAO, mensagem_do_versao
 from motor.engine.deps import Deps
@@ -17,8 +17,8 @@ from motor.progresso import Progresso
 class PreviaApagar:
     """O que se perde ao apagar, para a confirmacao."""
 
-    # Volta no `apagar`: e o que a confirmacao aprovou. "" = nao esta no origin.
-    tip_remoto: str = ""
+    # Voltam no `apagar`: sao o que a confirmacao aprovou.
+    tips: TipsDaBranch
     pick_aberto: bool = False
     alteracoes_pendentes: bool = False
     # Commits que so existem nesta versao, fora o do `VERSAO` feito pelo `criar`.
@@ -32,34 +32,35 @@ def previa_apagar(deps: Deps, versao: str) -> PreviaApagar:
     principal = deps.versionamento().principal
     proprios = [
         c
-        for c in deps.git.commits_proprios(f"origin/{principal}", branch)
+        for c in deps.git.commits_proprios(
+            f"origin/{principal}", branch, situacao.tips.remoto
+        )
         if not _feito_pelo_criar(deps, versao, c)
     ]
     return PreviaApagar(
-        tip_remoto=situacao.tip_remoto,
+        tips=situacao.tips,
         pick_aberto=situacao.pick_aberto,
         alteracoes_pendentes=situacao.alteracoes_pendentes,
         proprios=proprios,
-        exige_numero=bool(situacao.tip_remoto or proprios),
+        exige_numero=bool(situacao.tips.remoto or proprios),
     )
 
 
-def apagar(deps: Deps, versao: str, tip_remoto: str) -> None:
-    """`tip_remoto` e o da previa que o operador confirmou.
+def apagar(deps: Deps, versao: str, tips: TipsDaBranch) -> None:
+    """`tips` sao os da previa que o operador confirmou.
 
     O `origin` vai primeiro: e o unico passo que outro pode recusar, e a recusa
     nao deixa nada pela metade. Os seguintes ignoram o que ja saiu, entao
     repetir depois de uma falha conclui.
     """
     branch, situacao = _alvo(deps, versao)
-    if situacao.tip_remoto != tip_remoto:
+    if situacao.tips != tips:
         raise RecusaDeInvariante(
-            f"a branch {branch} mudou no origin depois da confirmacao - "
-            "confira a previa de novo"
+            f"a branch {branch} mudou depois da confirmacao - confira a previa de novo"
         )
-    if tip_remoto:
+    if tips.remoto:
         deps.progresso(Progresso("apagando a branch no origin"))
-        deps.git.apagar_branch_remota("origin", branch, tip_remoto)
+        deps.git.apagar_branch_remota("origin", branch, tips.remoto)
     deps.progresso(Progresso("apagando a branch e a worktree do clone"))
     deps.git.apagar_branch_local(branch)
     deps.estado.apagar_versao(deps.repo, versao)
@@ -72,7 +73,7 @@ def _alvo(deps: Deps, versao: str) -> tuple[str, SituacaoDaBranch]:
     branch = deps.versionamento().branch(versao)
     situacao = deps.git.situacao_da_branch(branch)
     existe = (
-        situacao.tip_remoto
+        situacao.tips.remoto
         # Inclui a ref de rastreamento que sobrou de branch ja apagada no origin.
         or branch in deps.git.listar_branches()
         or deps.estado.versao(deps.repo, versao) is not None

@@ -206,11 +206,11 @@ export function PaginaVersao({
         versao={versao}
         aberto={apagando}
         travaMotor={travaMotor}
-        aoConfirmar={(tipRemoto) => {
+        aoConfirmar={(tips) => {
           setApagando(false);
           // Fecha o editor de conflito: a guarda de saída barraria a volta ao repo.
           setResolvendo(false);
-          operacoes.apagar(repo, versao, tipRemoto);
+          operacoes.apagar(repo, versao, tips);
         }}
         aoFechar={() => setApagando(false)}
       />

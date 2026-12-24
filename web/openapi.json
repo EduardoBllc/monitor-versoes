@@ -1042,7 +1042,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PedidoApagar"
+                "$ref": "#/components/schemas/TipsDaBranch"
               }
             }
           }
@@ -2660,19 +2660,6 @@
         "title": "PecaTestavel",
         "description": "As peças que a web testa uma a uma, sobre o rascunho da config."
       },
-      "PedidoApagar": {
-        "properties": {
-          "tip_remoto": {
-            "type": "string",
-            "title": "Tip Remoto"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tip_remoto"
-        ],
-        "title": "PedidoApagar"
-      },
       "PedidoAvaliacao": {
         "properties": {
           "numero": {
@@ -2939,10 +2926,8 @@
       },
       "PreviaApagar": {
         "properties": {
-          "tip_remoto": {
-            "type": "string",
-            "title": "Tip Remoto",
-            "default": ""
+          "tips": {
+            "$ref": "#/components/schemas/TipsDaBranch"
           },
           "pick_aberto": {
             "type": "boolean",
@@ -2968,6 +2953,9 @@
           }
         },
         "type": "object",
+        "required": [
+          "tips"
+        ],
         "title": "PreviaApagar",
         "description": "O que se perde ao apagar, para a confirmacao."
       },
@@ -3269,6 +3257,23 @@
           "local"
         ],
         "title": "TipoOrigem"
+      },
+      "TipsDaBranch": {
+        "properties": {
+          "local": {
+            "type": "string",
+            "title": "Local",
+            "default": ""
+          },
+          "remoto": {
+            "type": "string",
+            "title": "Remoto",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "TipsDaBranch",
+        "description": "Para onde a branch aponta em cada lado; \"\" = não existe nele.\n\n`remoto` é o do remoto agora, não o da ref de rastreamento, que sobrevive à\nbranch apagada por outra máquina."
       },
       "UltimaExecucao": {
         "properties": {
